@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.gymapp.gym_member"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

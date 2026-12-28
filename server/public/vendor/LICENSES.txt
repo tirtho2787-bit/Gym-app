@@ -1,1 +1,1 @@
-htm: Apache-2.0, preact: MIT, qrcode-generator: MIT, Barlow fonts: SIL OFL 1.1
+htm: Apache-2.0, preact: MIT, qrcode-generator: MIT, Inter font: SIL OFL 1.1, Lucide icons: ISC

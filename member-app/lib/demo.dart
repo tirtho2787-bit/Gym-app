@@ -9,7 +9,7 @@ const demoServer = 'https://demo.invalid';
 class DemoClient extends http.BaseClient {
   DemoClient() {
     _payments.add(_paid(1, 1500, _day(-40)));
-    _note('Your ₹1,200 fee is due', 'You have ₹1,200 left to pay at Demo Fitness. Pay by UPI in the app.', 'dues');
+    _note('₹1,200 fee due', 'You have ₹1,200 left to pay at Demo Fitness.', 'dues');
   }
 
   final _payments = <Map<String, dynamic>>[], _notes = <Map<String, dynamic>>[];
@@ -57,7 +57,7 @@ class DemoClient extends http.BaseClient {
         return (200, {'token': 'demo'});
       case '/api/me':
         return (200, {
-          'id': 2, 'name': 'Priya Sen', 'plan_name': 'Quarterly', 'end_date': _day(_left), 'status': status, 'days_left': _left,
+          'id': 2, 'name': 'Priya Sen', 'phone': '9000000011', 'joined_on': _day(-86), 'plan_name': 'Quarterly', 'start_date': _day(-86), 'end_date': _day(_left), 'status': status, 'days_left': _left,
           'due': _due, 'pending': _confirmAt == null ? 0 : 1, 'today': _day(0), 'payments': _payments,
           'checkins': [for (final d in _visits) {'day': d}], 'notifications': _notes, 'plans': _plans,
           'gym': {'name': 'Demo Fitness', 'upi_id': 'demo-gym@example', 'upi_name': 'Demo Fitness'},

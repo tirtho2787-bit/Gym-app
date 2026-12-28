@@ -15,10 +15,10 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
-    "@fontsource/barlow": "^6.0.1",
-    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource-variable/inter": "^6.0.1",
     "esbuild": "^0.28.2",
     "htm": "^3.1.1",
+    "lucide-static": "^1.96.0",
     "preact": "^11.3.0",
     "qrcode-generator": "^2.0.4",
     "sql.js": "^1.17.0",

@@ -26,6 +26,7 @@ admin.get('/home', async (c) => {
   return c.json({
     today,
     counts: { active: count('active'), expiring: count('expiring'), expired: count('expired'), none: count('none') },
+    due_count: all.filter((m) => m.due > 0).length,
     due_total: all.reduce((a, m) => a + m.due, 0),
     collected_this_month: money!.total,
     expiring: all.filter((m) => m.status === 'expiring').sort((a, b) => a.days_left! - b.days_left!),

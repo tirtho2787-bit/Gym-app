@@ -12,3 +12,4 @@ key.properties
 .idea/
 *.iml
 server/preview/dist/
+.kotlin/

@@ -16,11 +16,11 @@ export async function receiptPage(c: Context<Env>) {
   c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
   if (!p) return c.html('<!doctype html><meta name="viewport" content="width=device-width"><p style="font:18px system-ui;padding:2rem">Receipt not found. Check the link.</p>', 404);
   const gym = (await settings(c.env.DB)).gym_name;
-  const row = (k: string, v: string) => html`<dt>${k}</dt><dd>${v}</dd>`;
+  const row = (k: string, v: string) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`;
   return c.html(html`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${receiptNo(p.receipt_no!)}</title>
-<style>body{font:17px/1.5 system-ui,sans-serif;color:#1b2a41;background:#e6eaef;margin:0;padding:24px 16px}main{background:#fff;max-width:420px;margin:auto;padding:28px;border-top:10px solid #1f8a4c}
-h1{font-size:20px;margin:0 0 20px}.a{font-size:44px;font-weight:700;margin:0}dl{display:grid;grid-template-columns:auto 1fr;gap:8px 20px;margin:20px 0 0}dt{color:#56647a}dd{margin:0;text-align:right}.v{color:#b3261e;font-weight:700}@media print{body{background:#fff;padding:0}}</style></head>
-<body><main><h1>${gym}</h1>${p.status === 'void' ? html`<p class="v">This payment was cancelled by the gym.</p>` : html`<p style="margin:0">Payment received</p>`}
+<style>:root{color-scheme:light}body{font:17px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#000;background:#f2f2f7;margin:0;padding:24px 16px}main{background:#fff;max-width:420px;margin:auto;padding:28px 20px 10px;border-radius:20px;text-align:center}
+h1{font-size:17px;font-weight:600;margin:0 0 18px}.s{color:#1c7a35;font-weight:600;margin:0}.a{font-size:52px;font-weight:700;letter-spacing:-.03em;margin:2px 0 22px}dl{margin:0;text-align:left}dl div{display:flex;justify-content:space-between;gap:20px;padding:13px 0;border-top:.5px solid #d5d5da}dt{color:#636368}dd{margin:0;text-align:right}.v{color:#d01c12;font-weight:600;margin:0}@media print{body{background:#fff;padding:0}}</style></head>
+<body><main><h1>${gym}</h1>${p.status === 'void' ? html`<p class="v">This payment was cancelled by the gym.</p>` : html`<p class="s">Payment received</p>`}
 <p class="a">${rupees(p.amount)}</p><dl>${row('Receipt', receiptNo(p.receipt_no!))}${row('Date', niceDay(p.paid_on))}${row('Member', p.name)}${row('Paid by', HOW[p.method])}
 ${p.utr ? row('UTR', p.utr) : ''}${p.plan_name ? row('Plan', `${p.plan_name}, ${niceDay(p.start_date)} to ${niceDay(p.end_date)}`) : ''}</dl></main></body></html>`);
 }

@@ -54,7 +54,7 @@ document.addEventListener('click', async (e) => {
   const box = d.appendChild(document.createElement('div'));
   box.attachShadow({ mode: 'open' }).innerHTML = page.replace('body{', ':host{display:block;');
   const b = d.appendChild(document.createElement('button'));
-  b.textContent = 'Close receipt'; b.style.cssText = 'width:100%;margin-top:12px';
+  b.textContent = 'Close receipt'; b.className = 'btn soft'; b.style.cssText = 'width:calc(100% - 32px);margin:0 16px 20px';
   b.onclick = () => d.close(); d.onclose = () => d.remove();
   document.body.append(d); d.showModal();
 });

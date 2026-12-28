@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_member/api.dart';
 import 'package:gym_member/main.dart';
@@ -12,7 +12,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> me({int due = 1200, int pending = 0, String upi = 'demo@upi'}) => {
-      'id': 2, 'name': 'Priya Sen', 'phone': '9000000011', 'plan_name': 'Quarterly', 'end_date': '2027-02-17', 'status': 'active', 'days_left': 51,
+      'id': 2, 'name': 'Priya Sen', 'phone': '9000000011', 'joined_on': '2026-11-18', 'plan_name': 'Quarterly', 'start_date': '2026-11-18', 'end_date': '2027-02-17', 'status': 'active', 'days_left': 51,
       'due': due, 'pending': pending, 'today': '2026-12-28',
       'payments': [{'id': 1, 'amount': 1500, 'status': 'confirmed', 'paid_on': '2026-12-28', 'receipt_token': 'abc', 'receipt_no': 2}],
       'checkins': [{'day': '2026-12-27', 'at': ''}, {'day': '2026-11-30', 'at': ''}],
@@ -42,22 +42,23 @@ void main() {
   testWidgets('home shows the plan, days left and dues', (t) async {
     await open(t, me());
     expect(find.text('51'), findsOneWidget);
-    expect(find.text('Quarterly plan, ends 17 Feb 2027'), findsOneWidget);
-    expect(find.text('Pay ₹1,200'), findsOneWidget);
-    expect(find.text('Visits this month: 1'), findsOneWidget);
+    expect(find.text('17 Feb 2027'), findsOneWidget);
+    expect(find.text('₹1,200'), findsOneWidget);
+    expect(find.text('Pay now'), findsOneWidget);
+    expect(find.text('1 this month'), findsOneWidget);
   });
 
   testWidgets('paying dues sends the UTR, and a short UTR is caught first', (t) async {
     await open(t, me());
-    await t.tap(find.text('Pay ₹1,200'));
+    await t.tap(find.text('Pay now'));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(find.text('Send to gym'), 200, scrollable: find.byType(Scrollable).first);
-    await t.enterText(find.byType(TextField), '123');
+    await t.enterText(find.byType(CupertinoTextField), '123');
     await t.tap(find.text('Send to gym'));
     await t.pumpAndSettle();
     expect(sent.where((r) => r.url.path == '/api/me/payments'), isEmpty);
     await t.scrollUntilVisible(find.text('Send to gym'), 200, scrollable: find.byType(Scrollable).first);
-    await t.enterText(find.byType(TextField), '4123 4567 8901');
+    await t.enterText(find.byType(CupertinoTextField), '4123 4567 8901');
     await t.tap(find.text('Send to gym'));
     await t.pumpAndSettle();
     final r = sent.firstWhere((r) => r.url.path == '/api/me/payments');
@@ -68,19 +69,32 @@ void main() {
   testWidgets('a waiting payment hides the pay buttons', (t) async {
     await open(t, me(pending: 1));
     expect(find.textContaining('waiting for the gym'), findsOneWidget);
-    expect(find.text('Pay ₹1,200'), findsNothing);
+    expect(find.text('Pay now'), findsNothing);
   });
 
   testWidgets('without a UPI ID the member is sent to the desk', (t) async {
     await open(t, me(upi: ''));
+    expect(find.text('Pay at the desk'), findsOneWidget);
+    expect(find.text('Pay now'), findsNothing);
+    await t.tap(find.text('Payments'));
+    await t.pumpAndSettle();
     expect(find.text('Pay your fees at the front desk.'), findsOneWidget);
-    expect(find.text('Renew plan'), findsNothing);
+  });
+
+  testWidgets('renewing starts from the Payments tab', (t) async {
+    await open(t, me(due: 0));
+    await t.tap(find.text('Payments'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Monthly'));
+    await t.pumpAndSettle();
+    expect(find.text('Monthly plan'), findsOneWidget);
+    expect(find.text('Open UPI app'), findsOneWidget);
   });
 
   testWidgets('sign in opens home', (t) async {
     await open(t, me(), token: null);
-    await t.enterText(find.byType(TextField).at(0), '9000000011');
-    await t.enterText(find.byType(TextField).at(1), '123456');
+    await t.enterText(find.byType(CupertinoTextField).at(0), '9000000011');
+    await t.enterText(find.byType(CupertinoTextField).at(1), '123456');
     await t.tap(find.text('Sign in'));
     await t.pumpAndSettle();
     expect(find.text('Priya Sen'), findsOneWidget);
@@ -91,13 +105,13 @@ void main() {
     await t.tap(find.text('Try the demo'));
     await t.pumpAndSettle();
     expect(sent, isEmpty);
-    await t.tap(find.text('Pay ₹1,200'));
+    await t.tap(find.text('Pay now'));
     await t.pumpAndSettle();
     await t.tap(find.text('Open UPI app'));
     await t.pumpAndSettle();
     expect(find.textContaining('no real payment opens'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Send to gym'), 200, scrollable: find.byType(Scrollable).first);
-    await t.enterText(find.byType(TextField), '412345678901');
+    await t.enterText(find.byType(CupertinoTextField), '412345678901');
     await t.tap(find.text('Send to gym'));
     await t.pumpAndSettle();
     expect(find.textContaining('waiting for the gym'), findsOneWidget);
@@ -106,11 +120,11 @@ void main() {
 
   testWidgets('an ended session returns to sign-in', (t) async {
     await open(t, me(), status: 401);
-    expect(find.text('Sign in to your gym'), findsOneWidget);
+    expect(find.text('Welcome to your gym'), findsOneWidget);
   });
 
   testWidgets('check-in result warns when the plan has ended', (t) async {
-    await t.pumpWidget(MaterialApp(theme: theme, home: const Scaffold(body: CheckedIn(result: {'already': false, 'status': 'expired', 'days_left': -3, 'due': 0}))));
+    await t.pumpWidget(CupertinoApp(theme: theme, home: const CheckedIn(result: {'already': false, 'status': 'expired', 'days_left': -3, 'due': 0})));
     expect(find.text('You are checked in'), findsOneWidget);
     expect(find.textContaining('Your plan has ended'), findsOneWidget);
     expect(find.text('0'), findsOneWidget);
