@@ -19,9 +19,10 @@ let signedOut = () => {};
 let toast = () => {};
 let confirmFirst = async () => true;
 
-async function api(path, body, method = body ? 'POST' : 'GET') {
+async function api(path, body, method = body ? 'POST' : 'GET', area = 'admin') {
   let r;
-  try { r = await fetch('/api/admin' + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); }
+  const file = body instanceof Blob;
+  try { r = await fetch('/api/' + area + path, { method, headers: { 'Content-Type': file ? body.type : 'application/json' }, body: file ? body : body ? JSON.stringify(body) : undefined }); }
   catch { throw new Error('No connection. Check the internet and try again.'); }
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== '/login') signedOut();
@@ -29,6 +30,30 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
   return data;
 }
 const post = (path, body = {}) => api(path, body, 'POST');
+const seller = (path, body, method) => api(path, body, method, 'platform');
+
+/** Shrinks a chosen picture on this device, so uploads are quick and storage stays small. */
+async function shrink(file, square) {
+  let pic;
+  try { pic = await createImageBitmap(file); } catch { throw new Error('This file is not a picture that can be opened. Choose a JPG or PNG.'); }
+  const { width: w, height: h } = pic, side = Math.min(w, h), k = Math.min(1, 512 / (square ? side : Math.max(w, h)));
+  const c = document.createElement('canvas');
+  c.width = Math.round((square ? side : w) * k); c.height = Math.round((square ? side : h) * k);
+  const from = square ? [(w - side) / 2, (h - side) / 2, side, side] : [0, 0, w, h];
+  c.getContext('2d').drawImage(pic, ...from, 0, 0, c.width, c.height);
+  return new Promise((done) => c.toBlob(done, 'image/webp', 0.88));
+}
+function Upload({ path, square, done, children, ...rest }) {
+  const [busy, set] = useState(false);
+  const pick = async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    set(true);
+    try { await api(path, await shrink(file, square), 'PUT'); await done(); } catch (x) { toast(x.message); }
+    set(false);
+  };
+  return html`<label ...${rest}>${busy ? 'Saving…' : children}<input class="file" type="file" accept="image/*" disabled=${busy} onChange=${pick} /></label>`;
+}
 function useData(path) {
   const [s, set] = useState({});
   const load = useCallback(() => api(path).then((data) => set({ data }), (e) => set((o) => ({ ...o, error: e.message }))), [path]);
@@ -86,13 +111,16 @@ const Field = ({ label, children }) => html`<label class="field"><span>${label}<
 const Notes = ({ value = '', hint }) => html`<label class="field tall"><span class="second sm">${hint}</span><textarea name="notes" rows="2" maxlength="500" defaultValue=${value}></textarea></label>`;
 const Method = () => html`<${Field} label="Paid by"><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select><//>`;
 
+const length = (p) => (p.unit === 'month' && p.length % 12 === 0 ? `${p.length / 12} ${p.length === 12 ? 'year' : 'years'}` : `${p.length} ${p.unit}${p.length === 1 ? '' : 's'}`);
+const Logo = ({ src, name }) => (src ? html`<img class="logo" src=${src} alt="" />` : html`<span class="logo" aria-hidden="true">${initials(name)}</span>`);
+
 // ---- members, shown the same way everywhere ----
 const initials = (name) => name.trim().split(/\s+/).map((w) => [...w][0]).slice(0, 2).join('').toUpperCase();
 const Circle = ({ part }) => html`<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19.5" />${part > 0 && html`<circle cx="22" cy="22" r="19.5" pathLength="100" stroke-dasharray=${`${Math.max(2, part * 100)} 200`} />`}</svg>`;
 function Ring({ m, big }) {
   const total = m.end_date ? (Date.parse(m.end_date) - Date.parse(m.start_date)) / DAY + 1 : 1;
   const part = m.end_date && m.days_left >= 0 ? Math.min(1, (m.days_left + 1) / total) : 0;
-  return html`<div class=${`ring ${m.status} ${big ? 'big' : ''}`} aria-hidden="true"><${Circle} part=${part} />${initials(m.name)}</div>`;
+  return html`<div class=${`ring ${m.status} ${big ? 'big' : ''}`} aria-hidden="true"><${Circle} part=${part} />${m.photo_key ? html`<img alt="" src=${`/api/admin/members/${m.id}/photo?v=${m.photo_key.slice(-8)}`} />` : initials(m.name)}</div>`;
 }
 const planLine = (m) => m.status === 'none' ? 'No plan' : m.days_left < 0 ? `${m.plan_name} ended ${nice(m.end_date)}` : m.days_left === 0 ? `${m.plan_name} ends today` : `${m.plan_name}, ${m.days_left} ${m.days_left === 1 ? 'day' : 'days'} left`;
 const MemberRow = ({ m, note, end }) => html`<a class="row av" href=${'#members-' + m.id}><${Ring} m=${m} /><div class="who"><b>${m.name}</b><span class=${m.status === 'expired' ? 'red' : ''}>${note ?? planLine(m)}</span></div>
@@ -119,13 +147,15 @@ const PayRow = ({ p, reload, name }) => {
 };
 
 // ---- Today ----
-function Today() {
+const STEPS = [['plans', 'Add your plans and prices', '#more-plans'], ['upi', 'Add your UPI ID', '#more'], ['logo', 'Add your logo', '#more'], ['rules', 'Write your gym rules', '#more']];
+const Setup = ({ done }) => STEPS.some(([k]) => !done[k]) && html`<${Group} title="Set up your gym">${STEPS.map(([k, label, to]) => html`<a class="row" key=${k} href=${to}><span class=${done[k] ? 'green' : 'second'}><${Icon} n=${done[k] ? 'done' : 'plus'} /></span><span class=${'plain ' + (done[k] ? 'second' : '')}>${label}${done[k] ? ', done' : ''}</span><${Chev} /></a>`)}<//>`;
+function Today({ gym }) {
   const s = useData('/home');
   const over = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
-  return html`<${Page} title="Today" over=${over} wide><${Wait} s=${s}>${(d) => {
+  return html`<${Page} title="Today" over=${over} wide action=${html`<a class="bare onlyphone" href="#more" aria-label=${gym.name + ', settings'}><${Logo} src=${gym.logo} name=${gym.name} /></a>`}><${Wait} s=${s}>${(d) => {
     const all = d.collected_this_month + d.due_total, part = all ? d.collected_this_month / all : 0;
     const jobs = d.pending.length + d.whatsapp.length + d.follow_ups.length;
-    return html`<div class="hero"><div class="ring" aria-hidden="true"><${Circle} part=${part} />${Math.round(part * 100)}%</div><dl><div><dt>Collected this month</dt><dd class="num">${rs(d.collected_this_month)}</dd></div><div><dt>Still to collect</dt><dd class="num">${rs(d.due_total)}</dd></div></dl></div>
+    return html`<${Setup} done=${d.setup} /><div class="hero"><div class="ring" aria-hidden="true"><${Circle} part=${part} />${Math.round(part * 100)}%</div><dl><div><dt>Collected this month</dt><dd class="num">${rs(d.collected_this_month)}</dd></div><div><dt>Still to collect</dt><dd class="num">${rs(d.due_total)}</dd></div></dl></div>
     <div class="tiles"><a class="tile" href="#members-due"><${Badge} n="money" color="#d70015" /><strong class="num">${d.due_count}</strong><span>Fees due</span></a>
       <a class="tile" href="#members-expiring"><${Badge} n="timer" color="#c25e00" /><strong class="num">${d.counts.expiring}</strong><span>Ending soon</span></a>
       <a class="tile" href="#members-expired"><${Badge} n="x" color="#636366" /><strong class="num">${d.counts.expired}</strong><span>Ended</span></a>
@@ -142,7 +172,7 @@ function Today() {
 }
 
 // ---- Members ----
-const FILTERS = [['all', 'All', (m) => m.active], ['due', 'Due', (m) => m.active && m.due > 0], ['expiring', 'Ending', (m) => m.active && m.status === 'expiring'], ['expired', 'Ended', (m) => m.active && m.status === 'expired'], ['off', 'Off', (m) => !m.active]];
+const FILTERS = [['all', 'All', (m) => m.active], ['due', 'Due', (m) => m.active && m.due > 0], ['expiring', 'Ending', (m) => m.active && m.status === 'expiring'], ['expired', 'Ended', (m) => m.active && m.status === 'expired'], ['none', 'No plan', (m) => m.active && m.status === 'none'], ['off', 'Off', (m) => !m.active]];
 function Members({ filter }) {
   const s = useData('/members');
   const [q, setQ] = useState(''), [adding, setAdding] = useState(false);
@@ -157,6 +187,7 @@ function Members({ filter }) {
 }
 function PlanFields({ plans, optional, start }) {
   const live = plans.filter((p) => p.active);
+  if (!live.length && !optional) return html`<div class="err">You have no plans yet. Add one in <a href="#more-plans">Plans and prices</a> first.</div>`;
   const [id, setId] = useState(optional ? '' : String(live[0]?.id ?? '')), [price, setPrice] = useState(optional ? '' : live[0]?.price ?? '');
   const pick = (v) => { setId(v); setPrice(live.find((p) => String(p.id) === v)?.price ?? ''); };
   return html`<${Group}><${Field} label="Plan"><select name="plan_id" value=${id} onChange=${(e) => pick(e.target.value)}>${optional && html`<option value="">None yet</option>`}${live.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select><//>
@@ -191,7 +222,7 @@ function Member({ id }) {
       <div class="amount"><span>₹</span><input class="num" name="amount" inputmode="numeric" required aria-label="Amount in rupees" defaultValue=${m.due} /></div><${Group} foot=${`${m.name} owes ${rs(m.due)}. You can take part of it now.`}><${Method} /><//><//>`}
     ${open === 'plan' && html`<${Sheet} title=${m.status === 'none' ? 'Add plan' : 'Renew plan'} save="Save" close=${shut} onSave=${(v) => post(`/members/${id}/subscriptions`, v).then(() => done('Plan saved'))}><${Wait} s=${plans}>${(p) => html`<${PlanFields} plans=${p} start=${m.days_left >= 0 && m.end_date ? new Date(Date.parse(m.end_date) + DAY).toISOString().slice(0, 10) : iso()} />`}<//><//>`}
     ${open === 'edit' && html`<${Sheet} title="Edit member" save="Save" close=${shut} onSave=${(v) => api('/members/' + id, v, 'PATCH').then(() => done('Changes saved'))}>
-      <${Group}><${Field} label="Name"><input name="name" required defaultValue=${m.name} /><//><${Field} label="Mobile"><input name="phone" type="tel" required defaultValue=${m.phone} /><//><//><${Group}><${Notes} value=${m.notes} hint="Notes, only you see these" /><//>
+      <${Group}><${Field} label="Name"><input name="name" required defaultValue=${m.name} /><//><${Field} label="Mobile"><input name="phone" type="tel" required defaultValue=${m.phone} /><//><//><${Group}><${Notes} value=${m.notes} hint="Notes, only you see these" /><//><${Group}><${Upload} class="row act" path=${`/members/${id}/photo`} square done=${() => done('Photo saved')}>${m.photo_key ? 'Change photo' : 'Add photo'}<//><//>
       <${Group} foot="Members who are turned off are signed out and get no reminders."><button type="button" class="row act" onClick=${ask('Make a new PIN?', 'The old PIN stops working and the member is signed out.', 'New PIN', async () => { const r = await post(`/members/${id}/pin`); shut(); setPin(r); })}>New app PIN</button>
         <button type="button" class=${'row act ' + (m.active ? 'red' : '')} onClick=${() => api('/members/' + id, { active: !m.active }, 'PATCH').then(() => done(m.active ? 'Member turned off' : 'Member turned on'), (e) => toast(e.message))}>${m.active ? 'Turn off member' : 'Turn on member'}</button><//><//>`}
     ${pin && html`<${PinSheet} r=${pin} name=${m.name} close=${() => setPin(null)} />`}`;
@@ -244,54 +275,81 @@ function More({ gymChanged }) {
   const [open, setOpen] = useState('');
   const pick = (k) => (e) => { e.preventDefault(); setOpen(k); };
   const remind = act(async () => { const r = await post('/reminders/run'); toast(r.sent ? `${r.sent} ${r.sent === 1 ? 'reminder' : 'reminders'} sent` : 'No new reminders to send'); });
-  return html`<${Page} title="Settings"><${Wait} s=${s}>${(v) => html`
-    <${Group}><${SettingsRow} to="#more" n="gym" color="#0071e3" label="Gym name" end=${v.gym_name} onClick=${pick('gym')} /><${SettingsRow} to="#more" n="money" color="#248a3d" label="UPI ID" end=${v.upi_id || 'Not set'} onClick=${pick('gym')} />
+  return html`<${Page} title="Settings"><${Wait} s=${s}>${(v) => { const save = (x) => api('/settings', { ...v, ...x }, 'PATCH').then(async () => { setOpen(''); toast('Settings saved'); gymChanged(); await s.load(); }); return html`
+    <${Group}><a class="row gymrow" href="#more" onClick=${pick('gym')}><${Logo} src=${v.logo} name=${v.name} /><div class="who"><b>${v.name}</b><span>${v.logo ? 'Name and logo' : 'Add your logo'}</span></div><${Chev} /></a><//>
+    <${Group} foot=${v.block_expired ? 'Members without a running plan cannot check in.' : 'Members can check in even after their plan ends. You see it on Today.'}><${SettingsRow} to="#more" n="rules" color="#5856d6" label="Gym rules" end=${v.rules ? '' : 'None yet'} onClick=${pick('rules')} />
+      <label class="row ic"><${Badge} n="lock" color="#d70015" /><span class="plain">Stop entry without a plan</span><input class="switch" type="checkbox" role="switch" checked=${v.block_expired} onChange=${(e) => save({ block_expired: e.target.checked }).catch((x) => { toast(x.message); s.load(); })} /></label><//>
+    <${Group}><${SettingsRow} to="#more" n="money" color="#248a3d" label="UPI ID" end=${v.upi_id || 'Not set'} onClick=${pick('upi')} />
       <${SettingsRow} to="#more-plans" n="plans" color="#c25e00" label="Plans and prices" /><${SettingsRow} to="#more-door" n="qr" color="#3a3a3c" label="Door QR poster" /><//>
-    <${Group} foot=${`App reminders go out every day at 9 am. WhatsApp is suggested after ${v.whatsapp_after_days} ${v.whatsapp_after_days === '1' ? 'day' : 'days'} without payment.`}><${SettingsRow} to="#more" n="chat" color="#248a3d" label="Suggest WhatsApp after" end=${`${v.whatsapp_after_days} ${v.whatsapp_after_days === '1' ? 'day' : 'days'}`} onClick=${pick('gym')} /><button class="row ic act" onClick=${remind}><${Badge} n="bell" color="#d70015" />Send app reminders now</button><//>
+    <${Group} foot=${`App reminders go out every day at 9 am. WhatsApp is suggested after ${v.whatsapp_after_days} ${v.whatsapp_after_days === 1 ? 'day' : 'days'} without payment.`}><${SettingsRow} to="#more" n="chat" color="#248a3d" label="Suggest WhatsApp after" end=${`${v.whatsapp_after_days} ${v.whatsapp_after_days === 1 ? 'day' : 'days'}`} onClick=${pick('days')} /><button class="row ic act" onClick=${remind}><${Badge} n="bell" color="#d70015" />Send app reminders now</button><//>
     <${Group}><${SettingsRow} to="#more" n="lock" color="#636366" label="Change password" onClick=${pick('password')} /><button class="row ic act red" onClick=${act(async () => { await post('/logout'); signedOut(); })}><${Badge} n="out" color="#d70015" />Sign out</button><//>
-    ${open === 'gym' && html`<${Sheet} title="Gym details" save="Save" close=${() => setOpen('')} onSave=${async (x) => { await api('/settings', x, 'PATCH'); setOpen(''); toast('Settings saved'); gymChanged(); s.load(); }}>
-      <${Group}><${Field} label="Gym name"><input name="gym_name" required maxlength="50" defaultValue=${v.gym_name} /><//><//><${Group} foot="Member fees go straight to this UPI ID. Check it carefully."><${Field} label="UPI ID"><input name="upi_id" placeholder="name@bank" autocapitalize="off" defaultValue=${v.upi_id} /><//><${Field} label="Account name"><input name="upi_name" maxlength="50" defaultValue=${v.upi_name} /><//><//>
-      <${Group}><${Field} label="Days before WhatsApp"><input name="whatsapp_after_days" type="number" min="1" max="30" defaultValue=${v.whatsapp_after_days} /><//><//><//>`}
-    ${open === 'password' && html`<${Sheet} title="Change password" save="Change" close=${() => setOpen('')} onSave=${async (x) => { await post('/settings/password', x); setOpen(''); toast('Password changed'); }}><${Group} foot="At least 10 characters. Other devices are signed out."><${Field} label="Current"><input name="current" type="password" required autocomplete="current-password" /><//><${Field} label="New"><input name="next" type="password" required minlength="10" autocomplete="new-password" /><//><//><//>`}`}<//><//>`;
+    ${open === 'gym' && html`<${Sheet} title="Name and logo" save="Save" close=${() => setOpen('')} onSave=${save}><div class="pickgym"><${Logo} src=${v.logo} name=${v.name} /><${Upload} class="pill" path="/settings/logo" done=${async () => { await s.load(); gymChanged(); toast('Logo saved'); }}>${v.logo ? 'Change logo' : 'Add logo'}<//></div>
+      <${Group} foot="Members see your name and logo in the app and on receipts."><${Field} label="Gym name"><input name="name" required maxlength="50" defaultValue=${v.name} /><//><//><//>`}
+    ${open === 'rules' && html`<${Sheet} title="Gym rules" save="Save" close=${() => setOpen('')} onSave=${save}><${Group} foot="One rule on each line. Members see them in the app."><label class="field tall"><textarea aria-label="Gym rules" name="rules" rows="9" maxlength="3000" defaultValue=${v.rules}></textarea></label><//><//>`}
+    ${open === 'upi' && html`<${Sheet} title="UPI" save="Save" close=${() => setOpen('')} onSave=${save}><${Group} foot="Member fees go straight to this UPI ID. Check it carefully."><${Field} label="UPI ID"><input name="upi_id" placeholder="name@bank" autocapitalize="off" defaultValue=${v.upi_id} /><//><${Field} label="Account name"><input name="upi_name" maxlength="50" defaultValue=${v.upi_name} /><//><//><//>`}
+    ${open === 'days' && html`<${Sheet} title="WhatsApp" save="Save" close=${() => setOpen('')} onSave=${save}><${Group} foot="App reminders are free, so they go first. If the member still has not paid, you are asked to send a WhatsApp."><${Field} label="Days before WhatsApp"><input name="whatsapp_after_days" type="number" min="1" max="30" required defaultValue=${v.whatsapp_after_days} /><//><//><//>`}
+    ${open === 'password' && html`<${Sheet} title="Change password" save="Change" close=${() => setOpen('')} onSave=${async (x) => { await post('/settings/password', x); setOpen(''); toast('Password changed'); }}><${Group} foot="At least 10 characters. Other devices are signed out."><${Field} label="Current"><input name="current" type="password" required autocomplete="current-password" /><//><${Field} label="New"><input name="next" type="password" required minlength="10" autocomplete="new-password" /><//><//><//>`}`; }}<//><//>`;
 }
 function Plans() {
   const s = useData('/plans'), [plan, setPlan] = useState(null);
-  const save = async (v) => { const b = { ...v, active: !plan.id || v.active === 'on' }; await (plan.id ? api('/plans/' + plan.id, b, 'PATCH') : post('/plans', b)); setPlan(null); toast('Plan saved'); s.load(); };
-  const length = (n) => (n % 12 === 0 ? `${n / 12} ${n === 12 ? 'year' : 'years'}` : `${n} ${n === 1 ? 'month' : 'months'}`);
-  return html`<${Page} title="Plans" back=${['#more', 'Settings']} action=${html`<${AddButton} label="Add plan" onClick=${() => setPlan({})} />`}><${Wait} s=${s}>${(l) => html`<${Group} foot="Changing a price does not affect plans members already have.">${l.map((p) => html`<button class="row" key=${p.id} onClick=${() => setPlan(p)}><div class="who"><b>${p.name}</b><span>${length(p.months)}${p.active ? '' : ', not offered'}</span></div><span class="end num">${rs(p.price)}</span><${Chev} /></button>`)}<//>`}<//>
-    ${plan && html`<${Sheet} title=${plan.id ? 'Edit plan' : 'New plan'} save="Save" close=${() => setPlan(null)} onSave=${save}><${Group}><${Field} label="Name"><input name="name" required maxlength="40" placeholder="Required" defaultValue=${plan.name ?? ''} /><//><${Field} label="Months"><input name="months" type="number" min="1" max="60" required defaultValue=${plan.months ?? 1} /><//><${Field} label="Price (₹)"><input name="price" inputmode="numeric" required placeholder="Required" defaultValue=${plan.price ?? ''} /><//><//>
+  const save = async (v) => { const b = { ...v, length: Number(v.length), active: !plan.id || v.active === 'on' }; await (plan.id ? api('/plans/' + plan.id, b, 'PATCH') : post('/plans', b)); setPlan(null); toast('Plan saved'); s.load(); };
+  return html`<${Page} title="Plans" back=${['#more', 'Settings']} action=${html`<${AddButton} label="Add plan" onClick=${() => setPlan({})} />`}><${Wait} s=${s}>${(l) => html`<${Group} foot="Changing a price does not affect plans members already have.">${l.map((p) => html`<button class="row" key=${p.id} onClick=${() => setPlan(p)}><div class="who"><b>${p.name}</b><span>${length(p)}${p.active ? '' : ', not offered'}</span></div><span class="end num">${rs(p.price)}</span><${Chev} /></button>`)}<//>`}<//>
+    ${plan && html`<${Sheet} title=${plan.id ? 'Edit plan' : 'New plan'} save="Save" close=${() => setPlan(null)} onSave=${save}><${Group}><${Field} label="Name"><input name="name" required maxlength="40" placeholder="Required" defaultValue=${plan.name ?? ''} /><//><${Field} label="Length"><input name="length" type="number" min="1" max="1825" required defaultValue=${plan.length ?? 1} /><//><${Field} label="Counted in"><select name="unit"><option value="month" selected=${plan.unit !== 'day'}>Months</option><option value="day" selected=${plan.unit === 'day'}>Days</option></select><//><${Field} label="Price (₹)"><input name="price" inputmode="numeric" required placeholder="Required" defaultValue=${plan.price ?? ''} /><//><//>
       ${plan.id && html`<${Group}><${Field} label="Offer this plan"><input class="switch" type="checkbox" role="switch" name="active" defaultChecked=${!!plan.active} /><//><//>`}<//>`}<//>`;
 }
 function Door() {
   const s = useData('/settings');
   const svg = (code) => { const q = qrcode(0, 'M'); q.addData('GYMDOOR:' + code); q.make(); return q.createSvgTag({ scalable: true, margin: 0 }); };
-  return html`<${Page} title="Door poster" back=${['#more', 'Settings']}><${Wait} s=${s}>${(v) => html`<div class="poster"><h2>${v.gym_name}</h2><p>Scan with the gym app to check in</p><div dangerouslySetInnerHTML=${{ __html: svg(v.door_code) }}></div></div>
+  return html`<${Page} title="Door poster" back=${['#more', 'Settings']}><${Wait} s=${s}>${(v) => html`<div class="poster">${v.logo && html`<img src=${v.logo} alt="" />`}<h2>${v.name}</h2><p>Scan with the gym app to check in</p><div dangerouslySetInnerHTML=${{ __html: svg(v.door_code) }}></div></div>
     <div class="noprint"><button class="btn" style="margin-bottom:18px" onClick=${() => print()}>Print poster</button><${Group} foot="Do this if someone checks in from home with a photo of the poster."><button class="row act red" onClick=${ask('Make a new code?', 'The poster on your door stops working until you print this one again.', 'New code', () => post('/settings/door-code').then(s.load), 'New code made, print it again')}>Make a new code</button><//></div>`}<//><//>`;
 }
 
 // ---- frame ----
 const TABS = [['today', 'Today'], ['members', 'Members'], ['money', 'Payments'], ['enquiries', 'Enquiries'], ['more', 'Settings']];
-function Login({ ok }) {
+function Login({ ok, sell }) {
+  const signIn = (v) => (sell ? seller('/login', v) : post('/login', v));
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const submit = async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await post('/login', { password: new FormData(e.target).get('password') }); await ok(); } catch (x) { setErr(x.message); } setBusy(false); };
-  return html`<div class="login"><img src="/icon-192.png" alt="" /><h1>Gym desk</h1><p class="second">Sign in as the owner</p><form onSubmit=${submit}>${err && html`<div class="err" role="alert">${err}</div>`}<div class="list"><${Field} label="Password"><input name="password" type="password" required autofocus autocomplete="current-password" /><//></div><button class="btn" disabled=${busy}>Sign in</button></form></div>`;
+  const submit = async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await signIn(Object.fromEntries(new FormData(e.target))); await ok(); } catch (x) { setErr(x.message); } setBusy(false); };
+  return html`<div class="login"><img src="/icon-192.png" alt="" /><h1>Gym desk</h1><p class="second">${sell ? 'Seller sign-in' : 'Sign in as the owner'}</p><form onSubmit=${submit}>${err && html`<div key="err" class="err" role="alert">${err}</div>`}<div key="fields" class="list">${!sell && html`<${Field} label="Mobile"><input name="phone" type="tel" required autofocus autocomplete="username" placeholder="10 digits" /><//>`}<${Field} label="Password"><input name="password" type="password" required autocomplete="current-password" placeholder="Required" /><//></div><button class="btn" disabled=${busy}>Sign in</button></form>${sell && html`<p style="margin-top:18px"><a href="#today">I own a gym</a></p>`}</div>`;
+}
+
+// ---- Seller: whoever sells the software adds gyms here, at #platform ----
+function Platform() {
+  const [s, set] = useState({}), [out, setOut] = useState(false), [adding, setAdding] = useState(false), [view, setView] = useState(null), [made, setMade] = useState(null);
+  const load = () => seller('/gyms').then((data) => { set({ data }); setOut(false); return data; }, (e) => { if (/sign/i.test(e.message)) setOut(true); else set({ error: e.message }); });
+  useEffect(() => { load(); }, []);
+  if (out) return html`<${Login} sell ok=${load} />`;
+  const members = (g) => `${g.members} ${g.members === 1 ? 'member' : 'members'}`;
+  return html`<${Page} title="Gyms" action=${html`<${AddButton} label="Add gym" onClick=${() => setAdding(true)} />`}>
+    <${Wait} s=${{ ...s, load }}>${(gyms) => html`<${Group} foot="You see only counts here, never a gym's members.">${gyms.map((g) => html`<button class="row gymrow" key=${g.id} onClick=${() => setView(g)}><${Logo} src=${g.logo_key && '/' + g.logo_key} name=${g.name} /><div class="who"><b>${g.name}</b><span>${g.owner_name}, ${members(g)}</span></div>${!g.active && html`<span class="end">Off</span>`}<${Chev} /></button>`)}
+      ${!gyms.length && html`<p class="empty">Tap + to add the first gym you have sold to.</p>`}<//>`}<//>
+    <${Group}><button class="row act red" onClick=${act(async () => { await seller('/logout', {}); setOut(true); })}>Sign out</button><//>
+    ${adding && html`<${Sheet} title="New gym" save="Add" close=${() => setAdding(false)} onSave=${async (v) => { const r = await seller('/gyms', v); setAdding(false); setMade({ ...r, name: v.name }); load(); }}>
+      <${Group}><${Field} label="Gym name"><input name="name" required maxlength="50" placeholder="Required" /><//><//><${Group} foot="The owner signs in with this number."><${Field} label="Owner"><input name="owner_name" required maxlength="80" placeholder="Required" /><//><${Field} label="Mobile"><input name="phone" type="tel" required placeholder="10 digits" /><//><//><//>`}
+    ${view && html`<${Sheet} title=${view.name} close=${() => setView(null)}><${Group}><div class="row"><span class="plain">Owner</span><span class="end">${view.owner_name}</span></div><div class="row"><span class="plain">Mobile</span><span class="end num">${view.owner_phone}</span></div><div class="row"><span class="plain">Members</span><span class="end num">${view.members}</span></div><div class="row"><span class="plain">Added</span><span class="end">${nice(view.created_on)}</span></div><//>
+      <${Group} foot="While a gym is off, its owner and members cannot sign in. Nothing is deleted."><button class="row act" onClick=${ask('Make a new password?', `The old password for ${view.name} stops working.`, 'New password', async () => { const r = await seller(`/gyms/${view.id}/password`, {}); setMade({ ...r, name: view.name }); setView(null); })}>New owner password</button>
+      ${view.active ? html`<button class="row act red" onClick=${ask(`Turn ${view.name} off?`, 'Its owner and members cannot sign in until you turn it on again.', 'Turn off', async () => { await seller('/gyms/' + view.id, { active: false }, 'PATCH'); setView(null); await load(); }, 'Gym turned off')}>Turn off gym</button>`
+        : html`<button class="row act" onClick=${act(async () => { await seller('/gyms/' + view.id, { active: true }, 'PATCH'); setView(null); await load(); }, 'Gym turned on')}>Turn on gym</button>`}<//><//>`}
+    ${made && html`<${Sheet} title=${made.name} close=${() => setMade(null)}><p class="second" style="text-align:center">The owner signs in with their mobile number and this password. You will not see it again.</p><div class="pin" style="font-size:34px">${made.password}</div><a class="btn" target="_blank" rel="noopener" href=${made.wa_url}>Send on WhatsApp</a><//>`}<//>`;
 }
 function App() {
-  const [state, setState] = useState('load'), [hash, setHash] = useState(location.hash), [msg, setMsg] = useState(''), [gym, setGym] = useState(''), [question, setQuestion] = useState(null);
+  const [state, setState] = useState('load'), [hash, setHash] = useState(location.hash), [msg, setMsg] = useState(''), [gym, setGym] = useState({}), [question, setQuestion] = useState(null);
   confirmFirst = (q) => new Promise((r) => setQuestion({ ...q, answer: (yes) => { setQuestion(null); r(yes); } }));
   signedOut = () => setState('out');
   toast = (m) => { setMsg(m); clearTimeout(toast.t); toast.t = setTimeout(() => setMsg(''), 3500); };
-  const loadGym = () => api('/settings').then((s) => { setGym(s.gym_name); setState('in'); }, () => setState((x) => (x === 'load' ? 'offline' : x)));
+  const loadGym = () => api('/settings').then((s) => { setGym(s); setState('in'); }, () => setState((x) => (x === 'load' ? 'offline' : x)));
   useEffect(() => { loadGym(); let was = location.hash; const f = () => { setHash(location.hash); if (!/^#members(-[a-z]+)?$/.test(was) || !/^#members(-[a-z]+)?$/.test(location.hash)) scrollTo(0, 0); was = location.hash; }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const extras = html`${question && html`<${Alert} ...${question} />`}${msg && html`<div class="toast" role="status" popover="manual" ref=${(el) => el?.isConnected && !el.matches(':popover-open') && el.showPopover()}>${msg}</div>`}`;
+  if (hash === '#platform') return html`<${Platform} />${extras}`;
   if (state === 'load') return null;
   if (state === 'offline') return html`<div class="login"><h1>No connection</h1><p class="second" style="margin-bottom:20px">The panel needs the internet to show your gym.</p><button class="btn" onClick=${loadGym}>Try again</button></div>`;
   if (state === 'out') return html`<${Login} ok=${loadGym} />`;
   const [a = '', b = ''] = hash.slice(1).split('-');
   const page = a === 'members' && /^\d+$/.test(b) ? html`<${Member} key=${b} id=${b} />` : a === 'members' ? html`<${Members} filter=${b} />` : a === 'money' ? html`<${Money} />` : a === 'enquiries' ? html`<${Enquiries} />`
-    : a === 'more' && b === 'door' ? html`<${Door} />` : a === 'more' && b === 'plans' ? html`<${Plans} />` : a === 'more' ? html`<${More} gymChanged=${loadGym} />` : html`<${Today} />`;
+    : a === 'more' && b === 'door' ? html`<${Door} />` : a === 'more' && b === 'plans' ? html`<${Plans} />` : a === 'more' ? html`<${More} gymChanged=${loadGym} />` : html`<${Today} gym=${gym} />`;
   const tab = TABS.some((t) => t[0] === a) ? a : 'today';
-  return html`<div class="shell">${page}<nav class="tabs" aria-label="Main"><div class="brand">${gym}</div>${TABS.map(([k, l]) => html`<a key=${k} href=${'#' + k} aria-current=${tab === k ? 'page' : undefined}><${Icon} n=${k} />${l}</a>`)}</nav>
-    ${question && html`<${Alert} ...${question} />`}${msg && html`<div class="toast" role="status" popover="manual" ref=${(el) => el?.isConnected && !el.matches(':popover-open') && el.showPopover()}>${msg}</div>`}</div>`;
+  return html`<div class="shell">${page}<nav class="tabs" aria-label="Main"><div class="brand"><${Logo} src=${gym.logo} name=${gym.name} />${gym.name}</div>${TABS.map(([k, l]) => html`<a key=${k} href=${'#' + k} aria-current=${tab === k ? 'page' : undefined}><${Icon} n=${k} />${l}</a>`)}</nav>${extras}</div>`;
 }
+export { App };
 render(html`<${App} />`, document.getElementById('app'));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); // The panel still works without it.

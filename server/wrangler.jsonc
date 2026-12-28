@@ -6,13 +6,15 @@
   "assets": {
     "directory": "./public",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/r/*"]
+    "run_worker_first": ["/api/*", "/r/*", "/logo/*"]
   },
   "d1_databases": [
-    // Replace database_id with the id printed by: npx wrangler d1 create gym
-    { "binding": "DB", "database_name": "gym", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    // Replace database_id with the id printed by: npx wrangler d1 create gym-app
+    { "binding": "DB", "database_name": "gym-app", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
+  // Gym logos and member photos. Create it with: npx wrangler r2 bucket create gym-app-files
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "gym-app-files" }],
   // 03:30 UTC = 9:00 am in India
   "triggers": { "crons": ["30 3 * * *"] }
-  // Secrets (never in this file): ADMIN_PASSWORD, AUTH_SECRET
+  // Secrets (never in this file): PLATFORM_PASSWORD, AUTH_SECRET
 }

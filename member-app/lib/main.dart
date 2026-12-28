@@ -83,9 +83,7 @@ class _SignInState extends State<SignIn> {
       _busy = true;
       _error = null;
     });
-    var s = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
-    if (s.isNotEmpty && !s.contains('://')) s = 'https://$s';
-    widget.api.server = s;
+    widget.api.server = fullAddress(_server.text);
     try {
       await widget.api.signIn(_phone.text, _pin.text.trim());
       widget.onSignedIn();

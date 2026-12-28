@@ -56,6 +56,8 @@ String niceDay(String d) {
   return '${p[2]} ${_months[p[1] - 1]} ${p[0]}';
 }
 
+String planLength(Map<String, dynamic> p) => '${p['length']} ${p['unit']}${p['length'] == 1 ? '' : 's'}';
+
 Color ringColor(String status) => switch (status) {
       'active' => const Color(0xFF30D158),
       'expiring' => const Color(0xFFFF9F0A),

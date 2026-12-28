@@ -83,7 +83,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             return CupertinoPageScaffold(
               child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()), slivers: [
                 CupertinoSliverNavigationBar(
-                    heroTag: 'tab$tab', transitionBetweenRoutes: false, border: null,
+                    heroTag: 'tab$tab', trailing: tab == 0 && me != null ? _logo(me['gym'] as Json) : null, transitionBetweenRoutes: false, border: null,
                     largeTitle: Text(switch (tab) { 0 => me == null ? 'My Gym' : (me['gym'] as Json)['name'] as String, 1 => 'Payments', _ => 'Account' })),
                 CupertinoSliverRefreshControl(onRefresh: _load),
                 SliverSafeArea(
@@ -103,6 +103,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           },
         ),
       );
+
+  Widget? _logo(Json gym) => gym['logo'] == null
+      ? null
+      : ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: ColoredBox(
+              color: CupertinoColors.white,
+              child: Image.network('${widget.api.server}${gym['logo']}', width: 34, height: 34, cacheWidth: 136, fit: BoxFit.contain, excludeFromSemantics: true, errorBuilder: (_, _, _) => const SizedBox.shrink())));
 
   // ---- Home ----
   List<Widget> _home(Json me) {
@@ -171,7 +179,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             children: [
               for (final p in plans)
                 RowItem(
-                    title: p['name'] as String, sub: p['months'] == 1 ? '1 month' : '${p['months']} months', end: rupees(p['price'] as int), endColor: CupertinoColors.label,
+                    title: p['name'] as String, sub: planLength(p), end: rupees(p['price'] as int), endColor: CupertinoColors.label,
                     onTap: _canPay(me) ? () => _pay('renewal', '${p['name']} plan', p['price'] as int, p['id'] as int) : null),
             ]),
       ],
@@ -190,6 +198,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (widget.api.isDemo) return tell(context, 'Receipt R-${'${p['receipt_no']}'.padLeft(4, '0')}', '${rupees(p['amount'] as int)} received on ${niceDay(p['paid_on'] as String)}. The full receipt opens here once your gym is online.');
     await launchUrl(Uri.parse('${widget.api.server}/r/${p['receipt_token']}'), mode: LaunchMode.externalApplication);
   }
+
+  List<String> _rules(Json me) => [for (final r in ((me['gym'] as Json)['rules'] as String? ?? '').split('\n')) if (r.trim().isNotEmpty) r.trim()];
 
   // ---- Account ----
   List<Widget> _account(Json me) => [
@@ -211,6 +221,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           RowItem(title: 'Change PIN', onTap: () => _push<void>(ChangePin(api: widget.api))),
           if (widget.api.isDemo) const RowItem(title: 'Show a sample reminder', color: tint, onTap: showSample, chevron: false),
         ]),
+        if (_rules(me).isNotEmpty) ...[const Heading('Gym rules'), Rows(children: [for (final r in _rules(me)) RowItem(title: r)])],
         Rows(children: [
           RowItem(title: 'Sign out', color: redText, chevron: false, onTap: () async {
             await widget.api.signOut();

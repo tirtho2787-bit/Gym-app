@@ -23,4 +23,5 @@ export default {
   search: '<path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" />',
   x: '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />',
   timer: '<line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" />',
+  rules: '<path d="M15 12h-5" /> <path d="M15 8h-5" /> <path d="M19 17V5a2 2 0 0 0-2-2H4" /> <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />',
 };

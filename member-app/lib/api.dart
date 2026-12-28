@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,6 +10,20 @@ import 'demo.dart';
 
 /// Set when building: flutter build apk --dart-define=API_URL=https://your-worker.workers.dev
 const builtInServer = String.fromEnvironment('API_URL');
+
+/// The sign-in token is kept encrypted, with its key in the phone's own key store.
+const _vault = FlutterSecureStorage();
+
+/// A computer on the same Wi-Fi, used only for testing.
+bool isLocal(String host) =>
+    host == 'localhost' || RegExp(r'^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+$').hasMatch(host);
+
+/// Adds the missing part of an address someone typed: https, or http for a computer on the same Wi-Fi.
+String fullAddress(String typed) {
+  final s = typed.trim().replaceAll(RegExp(r'/+$'), '');
+  if (s.isEmpty || s.contains('://')) return s;
+  return '${isLocal(s.split(RegExp(r'[:/]')).first) ? 'http' : 'https'}://$s';
+}
 
 class ApiError implements Exception {
   ApiError(this.message, {this.signedOut = false});
@@ -26,7 +42,11 @@ class Api {
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
-    token = p.getString('token');
+    try {
+      token = await _vault.read(key: 'token');
+    } on PlatformException {
+      token = null; // The phone lost its key, for example after a restore. Signing in again fixes it.
+    }
     server = p.getString('server') ?? builtInServer;
   }
 
@@ -38,6 +58,8 @@ class Api {
     if (uri == null || !uri.isScheme('https') && !uri.isScheme('http')) {
       throw ApiError('Enter the server address your gym gave you.');
     }
+    // A PIN or token must never cross the internet unencrypted.
+    if (uri.isScheme('http') && !isLocal(uri.host)) throw ApiError('This address is not secure. Use one that starts with https.');
     final req = http.Request(method, uri)..headers['Content-Type'] = 'application/json';
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
     if (body != null) req.body = jsonEncode(body);
@@ -72,7 +94,7 @@ class Api {
     final r = await _send('POST', '/login', {'phone': phone, 'pin': pin});
     token = r['token'] as String;
     final p = await SharedPreferences.getInstance();
-    await p.setString('token', token!);
+    await _vault.write(key: 'token', value: token);
     await p.setString('server', server);
   }
 
@@ -90,7 +112,7 @@ class Api {
       server = builtInServer;
     }
     final p = await SharedPreferences.getInstance();
-    await p.remove('token');
+    await _vault.delete(key: 'token');
     await p.remove('seen');
   }
 

@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { fail, type Env } from './util';
+import { fail, type Env, type Gym } from './util';
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -42,49 +42,62 @@ export async function checkSecret(env: Env['Bindings'], pw: string, stored: stri
   const [salt, hash] = stored.split(':');
   return same(await derive(env, pw, salt), hash);
 }
-export async function checkAdmin(env: Env['Bindings'], pw: string) {
-  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'admin_hash'").first<{ value: string }>();
-  if (row) return checkSecret(env, pw, row.value);
-  if (!env.ADMIN_PASSWORD) return fail(500, 'Server setup is not finished: ADMIN_PASSWORD is missing.');
-  return same(await sha256(pw), await sha256(env.ADMIN_PASSWORD));
+export async function checkPlatform(env: Env['Bindings'], pw: string) {
+  if (!env.PLATFORM_PASSWORD) return fail(500, 'Server setup is not finished: PLATFORM_PASSWORD is missing.');
+  return same(await sha256(pw), await sha256(env.PLATFORM_PASSWORD));
 }
 
-/** Counts this try against each key and refuses once any key is over its limit. */
-export async function limitTries(db: D1Database, keys: [string, number][]) {
+/** Counts this try against each key and returns the counts for the last 15 minutes. */
+export async function countTries(db: D1Database, keys: string[]) {
   const now = Date.now();
   const until = now + 15 * 60_000;
-  const rows = await db.batch<{ count: number }>(keys.map(([k]) => db.prepare(
+  const rows = await db.batch<{ count: number }>(keys.map((k) => db.prepare(
     `INSERT INTO login_attempts (key, count, resets_at) VALUES (?1, 1, ?2)
      ON CONFLICT(key) DO UPDATE SET count = CASE WHEN resets_at < ?3 THEN 1 ELSE count + 1 END,
        resets_at = CASE WHEN resets_at < ?3 THEN ?2 ELSE resets_at END
      RETURNING count`).bind(k, until, now)));
-  if (rows.some((r, i) => r.results[0].count > keys[i][1])) fail(429, 'Too many tries. Wait 15 minutes, then try again.');
+  return rows.map((r) => r.results[0].count);
 }
-export const clearTries = (db: D1Database, keys: [string, number][]) =>
-  db.batch(keys.map(([k]) => db.prepare('DELETE FROM login_attempts WHERE key = ?').bind(k)));
+export const tooMany = () => fail(429, 'Too many tries. Wait 15 minutes, then try again.');
+export const clearTries = (db: D1Database, key: string) => db.prepare('DELETE FROM login_attempts WHERE key = ?').bind(key).run();
 
 const DAY = 86_400_000;
-export async function startSession(db: D1Database, role: 'admin' | 'member', memberId: number | null) {
+export type Role = 'platform' | 'admin' | 'member';
+export async function startSession(db: D1Database, role: Role, gymId: number | null = null, memberId: number | null = null) {
   const token = randomHex(32);
-  await db.prepare('INSERT INTO sessions (token_hash, role, member_id, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(await sha256(token), role, memberId, Date.now() + (role === 'admin' ? 30 : 180) * DAY).run();
+  await db.prepare('INSERT INTO sessions (token_hash, role, gym_id, member_id, expires_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(await sha256(token), role, gymId, memberId, Date.now() + (role === 'member' ? 180 : 30) * DAY).run();
   return token;
 }
-const COOKIE = '__Host-gym';
-export const setAdminCookie = (c: Context, token: string) =>
-  setCookie(c, COOKIE, token, { httpOnly: true, secure: true, sameSite: 'Strict', path: '/', maxAge: 30 * 86_400 });
-export const clearAdminCookie = (c: Context) => deleteCookie(c, COOKIE, { path: '/', secure: true });
+// Browsers keep a secure cookie only over https (or on localhost). ALLOW_HTTP is for testing from a phone on the same Wi-Fi.
+const cookie = (c: Context<Env>) => {
+  const plain = c.env.ALLOW_HTTP === '1' && new URL(c.req.url).protocol === 'http:';
+  return { name: plain ? 'gym-dev' : '__Host-gym', secure: !plain };
+};
+export const setPanelCookie = (c: Context<Env>, token: string) => {
+  const { name, secure } = cookie(c);
+  setCookie(c, name, token, { httpOnly: true, secure, sameSite: 'Strict', path: '/', maxAge: 30 * 86_400 });
+};
+export async function endPanelSession(c: Context<Env>) {
+  const { name, secure } = cookie(c);
+  const token = getCookie(c, name);
+  if (token) await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ? AND role <> 'member'").bind(await sha256(token)).run();
+  deleteCookie(c, name, { path: '/', secure });
+}
 
-/** The panel signs in with a cookie, the member app with a bearer token. Roles never cross. */
-export const need = (role: 'admin' | 'member'): MiddlewareHandler<Env> => async (c, next) => {
-  const token = role === 'admin' ? getCookie(c, COOKIE) : c.req.header('Authorization')?.replace(/^Bearer /, '');
+/** The panel signs in with a cookie, the member app with a bearer token. Roles never cross. The gym comes only from the session. */
+export const need = (role: Role): MiddlewareHandler<Env> => async (c, next) => {
+  const token = role === 'member' ? c.req.header('Authorization')?.replace(/^Bearer /, '') : getCookie(c, cookie(c).name);
   if (!token) return fail(401, 'Sign in to continue.');
   const tokenHash = await sha256(token);
   const row = await c.env.DB.prepare(
-    `SELECT s.role, s.member_id, s.expires_at, m.active FROM sessions s LEFT JOIN members m ON m.id = s.member_id WHERE s.token_hash = ?`,
-  ).bind(tokenHash).first<{ role: string; member_id: number | null; expires_at: number; active: number | null }>();
-  if (!row || row.role !== role || row.expires_at < Date.now() || (role === 'member' && row.active !== 1)) return fail(401, 'Your sign-in has ended. Sign in again.');
+    `SELECT g.*, s.role, s.member_id, s.expires_at, m.active AS member_active FROM sessions s
+     LEFT JOIN gyms g ON g.id = s.gym_id LEFT JOIN members m ON m.id = s.member_id AND m.gym_id = s.gym_id WHERE s.token_hash = ?`,
+  ).bind(tokenHash).first<Gym & { role: Role; member_id: number | null; expires_at: number; member_active: number | null }>();
+  if (!row || row.role !== role || row.expires_at < Date.now() || (role !== 'platform' && row.active !== 1) || (role === 'member' && row.member_active !== 1))
+    return fail(401, 'Your sign-in has ended. Sign in again.');
   c.set('tokenHash', tokenHash);
+  if (role !== 'platform') c.set('gym', row);
   if (row.member_id) c.set('memberId', row.member_id);
   await next();
 };

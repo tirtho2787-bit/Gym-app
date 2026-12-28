@@ -13,3 +13,6 @@ key.properties
 *.iml
 server/preview/dist/
 .kotlin/
+server/demo-logins.txt
+.tmp/
+apk/
