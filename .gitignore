@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.dev.vars
+*.log
+build/
+.dart_tool/
+.gradle/
+local.properties
+*.apk
+*.jks
+key.properties
+.idea/
+*.iml
