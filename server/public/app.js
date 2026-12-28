@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef, useCallback } from '/vendor/preact.js';
+import { html, render, useState, useEffect, useLayoutEffect, useRef, useCallback } from '/vendor/preact.js';
 import qrcode from '/vendor/qrcode.js';
 
 // ---- helpers ----
@@ -9,6 +9,7 @@ const rno = (n) => 'R-' + String(n).padStart(4, '0');
 const HOW = { upi: 'UPI', cash: 'Cash', card: 'Card' };
 let signedOut = () => {};
 let toast = () => {};
+let confirmFirst = async () => true;
 
 async function api(path, body, method = body ? 'POST' : 'GET') {
   let r;
@@ -35,7 +36,7 @@ const Wait = ({ s, children }) => (s.data ? children(s.data) : s.error
 function Act({ run, done, children, ask, ...rest }) {
   const [busy, set] = useState(false);
   const go = async () => {
-    if (ask && !confirm(ask)) return;
+    if (ask && !(await confirmFirst(ask))) return;
     set(true);
     try { await run(); if (done) toast(done); } catch (e) { toast(e.message); }
     set(false);
@@ -53,18 +54,23 @@ function Form({ onSave, label, children, ...rest }) {
   };
   return html`<form onSubmit=${submit} ...${rest}>${children}${err && html`<div class="err" role="alert">${err}</div>`}<button disabled=${busy}>${label}</button></form>`;
 }
-function Dialog({ title, close, children }) {
+function Dialog({ title, close, children, closeLabel = 'Close' }) {
   const ref = useRef();
-  useEffect(() => { ref.current.showModal(); }, []);
+  // Close it before it leaves the page, so focus goes back to the button that opened it.
+  useLayoutEffect(() => { const d = ref.current; d.showModal(); return () => d.open && d.close(); }, []);
   return html`<dialog ref=${ref} onClose=${close} onClick=${(e) => e.target === ref.current && close()} aria-label=${title}>
-    <h2>${title}</h2>${children}<p style="margin-top:10px"><button type="button" class="quiet" style="width:100%" onClick=${close}>Close</button></p></dialog>`;
+    <h2>${title}</h2>${children}<p style="margin-top:10px"><button type="button" class="quiet" style="width:100%" onClick=${close}>${closeLabel}</button></p></dialog>`;
+}
+
+function Confirm({ text, answer }) {
+  return html`<${Dialog} title="Are you sure?" close=${() => answer(false)} closeLabel="Go back"><p style="margin-bottom:14px">${text}</p><button type="button" style="width:100%" onClick=${() => answer(true)}>Yes, continue</button><//>`;
 }
 
 // ---- shared pieces ----
 const Plate = ({ m, big }) => html`<div class=${`plate ${m.status} ${big ? 'big' : ''}`} aria-hidden="true">${m.days_left === null ? '–' : m.days_left < 0 ? '0' : m.days_left > 999 ? '999' : m.days_left}</div>`;
 const planLine = (m) => m.status === 'none' ? 'No plan yet' : m.days_left < 0 ? `${m.plan_name} plan ended ${nice(m.end_date)}`
   : m.days_left === 0 ? `${m.plan_name} plan ends today` : `${m.plan_name} plan, ${m.days_left} ${m.days_left === 1 ? 'day' : 'days'} left`;
-const MemberRow = ({ m, note }) => html`<a class="row" href=${'#/members/' + m.id}><${Plate} m=${m} />
+const MemberRow = ({ m, note }) => html`<a class="row" href=${'#members-' + m.id}><${Plate} m=${m} />
   <div class="who"><b>${m.name}</b><span class=${m.status === 'expired' ? 'bad' : ''}>${note ?? planLine(m)}</span></div>
   ${m.active === 0 ? html`<span class="soft">Off</span>` : m.due > 0 && html`<span class="bad">${rs(m.due)} due</span>`}</a>`;
 
@@ -84,12 +90,12 @@ function Today() {
       <div><div class="num">${rs(d.due_total)}</div><span>still to collect</span></div></div>
     ${d.pending.length > 0 && html`<${Section} title="UPI payments to confirm"><p class="pad soft">Check that the money is in your bank or UPI app before you confirm.</p>${d.pending.map((p) => html`<${PendingRow} key=${p.id} p=${p} reload=${s.load} />`)}<//>`}
     ${d.whatsapp.length > 0 && html`<${Section} title="Still unpaid, send a WhatsApp"><p class="pad soft">App reminders have not worked for these members.</p>
-      ${d.whatsapp.map((m) => html`<div class="row" key=${m.id}><${Plate} m=${m} /><div class="who"><b><a href=${'#/members/' + m.id}>${m.name}</a></b>
+      ${d.whatsapp.map((m) => html`<div class="row" key=${m.id}><${Plate} m=${m} /><div class="who"><b><a href=${'#members-' + m.id}>${m.name}</a></b>
         <span>${m.due ? `${rs(m.due)} due` : planLine(m)}. ${m.has_app ? `Reminded since ${nice(m.reminded_on)}` : 'Has not signed in to the app'}</span></div>
         <a class="btn" target="_blank" rel="noopener" href=${m.wa_url} onClick=${() => post(`/members/${m.id}/whatsapp`).then(() => setTimeout(s.load, 800), (e) => toast(e.message))}>WhatsApp</a></div>`)}<//>`}
-    ${d.follow_ups.length > 0 && html`<${Section} title="Enquiries to follow up" side=${html`<a href="#/enquiries">All enquiries</a>`}>${d.follow_ups.map((e) => html`<div class="row" key=${e.id}><div class="who"><b>${e.name}</b><span>${e.notes || 'No notes'}</span></div><a class="btn quiet" href=${'tel:+91' + e.phone}>Call</a></div>`)}<//>`}
+    ${d.follow_ups.length > 0 && html`<${Section} title="Enquiries to follow up" side=${html`<a href="#enquiries">All enquiries</a>`}>${d.follow_ups.map((e) => html`<div class="row" key=${e.id}><div class="who"><b>${e.name}</b><span>${e.notes || 'No notes'}</span></div><a class="btn quiet" href=${'tel:+91' + e.phone}>Call</a></div>`)}<//>`}
     <${Section} title=${`Checked in today: ${d.checkins.length}`}>${d.checkins.length ? d.checkins.map((m) => html`<${MemberRow} key=${m.id} m=${m} note=${m.status === 'expired' ? `${clock(m.at)}, plan has ended` : clock(m.at)} />`)
-      : html`<p class="pad soft">No one yet. Members scan the QR poster at the door. <a href="#/more/door">Print the poster</a></p>`}<//>
+      : html`<p class="pad soft">No one yet. Members scan the QR poster at the door. <a href="#more-door">Print the poster</a></p>`}<//>
     <${Section} title="Plans ending within 7 days" side=${html`<span class="soft">${d.counts.active + d.counts.expiring} on a plan, ${d.counts.expired} ended</span>`}>${d.expiring.length ? d.expiring.map((m) => html`<${MemberRow} key=${m.id} m=${m} />`) : html`<p class="pad soft">None this week.</p>`}<//>`}<//>`;
 }
 
@@ -127,7 +133,7 @@ function PinBox({ r, name }) {
 function AddMember({ close, from }) {
   const plans = useData('/plans');
   const [made, setMade] = useState(null);
-  const end = () => { close(); if (made) location.hash = '#/members/' + made.id; };
+  const end = () => { close(); if (made) location.hash = '#members-' + made.id; };
   return html`<${Dialog} title=${made ? `${made.name} is added` : 'Add member'} close=${end}>${made ? html`<${PinBox} r=${made} name=${made.name} />`
     : html`<${Wait} s=${plans}>${(p) => html`<${Form} label="Add member" onSave=${async (v) => setMade({ ...(await post('/members', { ...v, enquiry_id: from?.id })), name: v.name })}>
       <label>Name<input name="name" required maxlength="80" autocomplete="off" defaultValue=${from?.name ?? ''} /></label>
@@ -139,7 +145,7 @@ function Member({ id }) {
   const s = useData('/members/' + id), plans = useData('/plans');
   const [open, setOpen] = useState(''), [pin, setPin] = useState(null);
   const done = async (msg) => { setOpen(''); toast(msg); await s.load(); };
-  return html`<p style="margin-bottom:10px"><a href="#/members">Back to members</a></p><${Wait} s=${s}>${(m) => html`
+  return html`<p style="margin-bottom:10px"><a href="#members">Back to members</a></p><${Wait} s=${s}>${(m) => html`
     <div class="sheet"><div class="head"><${Plate} m=${m} big /><div class="who"><h1>${m.name}</h1><p>${planLine(m)}</p>
       ${m.end_date && m.days_left >= 0 && html`<p class="soft">Ends ${nice(m.end_date)}</p>`}
       <p class=${m.due ? 'bad' : 'ok'}>${m.due ? `${rs(m.due)} due` : 'Nothing due'}</p></div></div>
@@ -189,7 +195,7 @@ function Enquiries() {
         <span>${e.plan_name ? `${e.plan_name}${e.quoted != null ? ` at ${rs(e.quoted)}` : ''}. ` : e.quoted != null ? `Quoted ${rs(e.quoted)}. ` : ''}${e.notes}</span>
         ${e.status === 'open' && e.follow_up_on && html`<div class=${e.follow_up_on <= t ? 'bad' : 'soft'}>Follow up ${e.follow_up_on === t ? 'today' : nice(e.follow_up_on)}</div>`}</div>
         <div class="acts">${e.status === 'open' ? html`<button onClick=${() => setJoin(e)}>Joined</button><a class="btn quiet" href=${'tel:+91' + e.phone}>Call</a><button class="quiet" onClick=${() => setEdit(e)}>Edit</button><${Act} class="danger" run=${() => mark(e, 'lost')} done="Moved to Not joining">Not joining<//>`
-          : e.status === 'lost' ? html`<${Act} class="quiet" run=${() => mark(e, 'open')} done="Enquiry reopened">Reopen<//>` : e.member_id && html`<a href=${'#/members/' + e.member_id}>Open member</a>`}</div></div>`)}
+          : e.status === 'lost' ? html`<${Act} class="quiet" run=${() => mark(e, 'open')} done="Enquiry reopened">Reopen<//>` : e.member_id && html`<a href=${'#members-' + e.member_id}>Open member</a>`}</div></div>`)}
         ${!list.length && html`<p class="pad soft" style="padding-top:16px">${f === 'open' ? 'When someone walks in to ask about prices, add them here so you can call them back.' : 'None yet.'}</p>`}</div>`;
   }}<//>
   ${edit && html`<${Dialog} title=${edit.id ? 'Edit enquiry' : 'Add enquiry'} close=${() => setEdit(null)}><${Form} label="Save enquiry" onSave=${save}>
@@ -204,7 +210,7 @@ function Enquiries() {
 function More({ gymChanged }) {
   const s = useData('/settings'), plans = useData('/plans');
   const [plan, setPlan] = useState(null);
-  return html`<div class="top"><h1>Settings</h1><a class="btn" href="#/more/door">Door QR poster</a></div>
+  return html`<div class="top"><h1>Settings</h1><a class="btn" href="#more-door">Door QR poster</a></div>
     <${Section} title="Plans and prices" side=${html`<button class="quiet" onClick=${() => setPlan({})}>Add plan</button>`}><${Wait} s=${plans}>${(l) => l.map((p) => html`<div class="row" key=${p.id}><div class="who"><b>${p.name}, ${rs(p.price)}</b><span>${p.months} ${p.months === 1 ? 'month' : 'months'}${p.active ? '' : ', not offered now'}</span></div><button class="quiet" onClick=${() => setPlan(p)}>Edit</button></div>`)}<//><//>
     <${Section} title="Gym and UPI"><div class="pad"><${Wait} s=${s}>${(v) => html`<${Form} label="Save settings" onSave=${(x) => api('/settings', x, 'PATCH').then(() => { toast('Settings saved'); gymChanged(); })}>
       <label>Gym name<input name="gym_name" required maxlength="50" defaultValue=${v.gym_name} /></label><label>UPI ID <small>fees go straight here</small><input name="upi_id" placeholder="name@bank" autocapitalize="off" defaultValue=${v.upi_id} /></label>
@@ -220,7 +226,7 @@ function More({ gymChanged }) {
 function Door() {
   const s = useData('/settings');
   const svg = (code) => { const q = qrcode(0, 'M'); q.addData('GYMDOOR:' + code); q.make(); return q.createSvgTag({ scalable: true, margin: 2 }); };
-  return html`<p class="noprint" style="margin-bottom:10px"><a href="#/more">Back to settings</a></p><${Wait} s=${s}>${(v) => html`<div class="sheet poster"><h1>${v.gym_name}</h1><p>Open the gym app and scan to check in</p><div dangerouslySetInnerHTML=${{ __html: svg(v.door_code) }}></div></div>
+  return html`<p class="noprint" style="margin-bottom:10px"><a href="#more">Back to settings</a></p><${Wait} s=${s}>${(v) => html`<div class="sheet poster"><h1>${v.gym_name}</h1><p>Open the gym app and scan to check in</p><div dangerouslySetInnerHTML=${{ __html: svg(v.door_code) }}></div></div>
     <div class="acts noprint"><button onClick=${() => print()}>Print poster</button><${Act} class="danger" ask="Make a new code? The poster on your door stops working until you print this one again." run=${() => post('/settings/door-code').then(s.load)} done="New code made. Print it again.">Make a new code<//></div>
     <p class="soft noprint" style="margin-top:10px">If someone checks in from home using a photo of the poster, make a new code.</p>`}<//>`;
 }
@@ -234,7 +240,8 @@ function Login({ ok }) {
   return html`<div class="login"><h1>Owner sign-in</h1><${Form} label="Sign in" onSave=${(v) => post('/login', v).then(ok)}><label>Password<input name="password" type="password" required autofocus autocomplete="current-password" /></label><//></div>`;
 }
 function App() {
-  const [state, setState] = useState('load'), [hash, setHash] = useState(location.hash), [msg, setMsg] = useState(''), [gym, setGym] = useState('');
+  const [state, setState] = useState('load'), [hash, setHash] = useState(location.hash), [msg, setMsg] = useState(''), [gym, setGym] = useState(''), [ask, setAsk] = useState(null);
+  confirmFirst = (text) => new Promise((r) => setAsk({ text, answer: (yes) => { setAsk(null); r(yes); } }));
   signedOut = () => setState('out');
   toast = (m) => { setMsg(m); clearTimeout(toast.t); toast.t = setTimeout(() => setMsg(''), 4500); };
   const loadGym = () => api('/settings').then((s) => { setGym(s.gym_name); setState('in'); }, () => setState((x) => (x === 'load' ? 'offline' : x)));
@@ -242,11 +249,12 @@ function App() {
   if (state === 'load') return null;
   if (state === 'offline') return html`<div class="login"><h1>No connection</h1><p style="margin-bottom:16px">The panel needs the internet to show your gym.</p><button onClick=${loadGym}>Try again</button></div>`;
   if (state === 'out') return html`<${Login} ok=${loadGym} />`;
-  const [, a = '', b = ''] = hash.split('/');
+  const [first, b = ''] = hash.slice(1).split('-');
+  const a = first === 'today' ? '' : first;
   const page = a === 'members' && /^\d+$/.test(b) ? html`<${Member} key=${b} id=${b} />` : a === 'members' ? html`<${Members} />` : a === 'money' ? html`<${Money} />` : a === 'enquiries' ? html`<${Enquiries} />`
     : a === 'more' && b === 'door' ? html`<${Door} />` : a === 'more' ? html`<${More} gymChanged=${loadGym} />` : html`<${Today} />`;
-  return html`<div class="shell"><nav aria-label="Main"><div class="brand">${gym}</div>${TABS.map(([k, l, d]) => html`<a key=${k} href=${'#/' + k} aria-current=${a === k ? 'page' : undefined}>${icon(d)}${l}</a>`)}</nav>
-    <main>${page}</main>${msg && html`<div class="toast" role="status">${msg}</div>`}</div>`;
+  return html`<div class="shell"><nav aria-label="Main"><div class="brand">${gym}</div>${TABS.map(([k, l, d]) => html`<a key=${k} href=${'#' + (k || 'today')} aria-current=${a === k ? 'page' : undefined}>${icon(d)}${l}</a>`)}</nav>
+    <main>${page}</main>${ask && html`<${Confirm} ...${ask} />`}${msg && html`<div class="toast" role="status">${msg}</div>`}</div>`;
 }
 render(html`<${App} />`, document.getElementById('app'));
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); // The panel still works without it.

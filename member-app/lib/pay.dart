@@ -37,6 +37,7 @@ class _PayScreenState extends State<PayScreen> {
   }
 
   Future<void> _open() async {
+    if (widget.api.isDemo) return setState(() => _error = 'This is a demo, so no real payment opens. Enter any 12 digits below to see what happens next.');
     var ok = false;
     try {
       ok = await launchUrl(_link, mode: LaunchMode.externalApplication);
@@ -73,7 +74,7 @@ class _PayScreenState extends State<PayScreen> {
             const SizedBox(height: 20),
             const Text('Or scan this with any UPI app'),
             const SizedBox(height: 8),
-            Center(child: QrImageView(data: _link.toString(), size: 190)),
+            Center(child: QrImageView(data: widget.api.isDemo ? 'Demo only. No payment.' : _link.toString(), size: 190)),
             Row(children: [
               Expanded(child: Text(widget.gym['upi_id'] as String, style: strong)),
               TextButton(

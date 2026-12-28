@@ -1,0 +1,82 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+const demoServer = 'https://demo.invalid';
+
+/// Stands in for the gym server so the app can be tried before anything is online.
+/// Nothing leaves the phone, and everything resets when the app is closed.
+class DemoClient extends http.BaseClient {
+  DemoClient() {
+    _payments.add(_paid(1, 1500, _day(-40)));
+    _note('Your ₹1,200 fee is due', 'You have ₹1,200 left to pay at Demo Fitness. Pay by UPI in the app.', 'dues');
+  }
+
+  final _payments = <Map<String, dynamic>>[], _notes = <Map<String, dynamic>>[];
+  final _visits = <String>[_day(-1), _day(-3), _day(-4), _day(-6)];
+  static const _plans = [
+    {'id': 1, 'name': 'Monthly', 'months': 1, 'price': 1000},
+    {'id': 2, 'name': 'Quarterly', 'months': 3, 'price': 2700},
+    {'id': 4, 'name': 'Yearly', 'months': 12, 'price': 9000},
+  ];
+  int _due = 1200, _left = 5;
+  DateTime? _confirmAt;
+
+  static String _day(int n) => DateTime.now().add(Duration(days: n)).toIso8601String().substring(0, 10);
+  static Map<String, dynamic> _paid(int id, int amount, String day) =>
+      {'id': id, 'amount': amount, 'status': 'confirmed', 'paid_on': day, 'receipt_no': id, 'receipt_token': 'demo'};
+  void _note(String title, String body, String kind) =>
+      _notes.insert(0, {'id': _notes.length + 1, 'kind': kind, 'title': title, 'body': body, 'day': _day(0)});
+
+  /// The real owner checks the bank and taps Confirm. The demo does that by itself after a few seconds.
+  void _confirmIfReady() {
+    if (_confirmAt == null || DateTime.now().isBefore(_confirmAt!)) return;
+    _confirmAt = null;
+    final p = _payments.first;
+    p['status'] = 'confirmed';
+    if (p['purpose'] == 'dues') {
+      _due = 0;
+    } else {
+      _left += (_plans.firstWhere((x) => x['id'] == p['plan_id'])['months'] as int) * 30;
+    }
+    _note('Payment received', 'Receipt R-${'${p['id']}'.padLeft(4, '0')} for your payment is in the app.', 'receipt');
+  }
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final body = request is http.Request && request.body.isNotEmpty ? jsonDecode(request.body) as Map<String, dynamic> : const <String, dynamic>{};
+    final (status, data) = _answer(request.url, body);
+    return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode(data))), status);
+  }
+
+  (int, Object) _answer(Uri url, Map<String, dynamic> body) {
+    _confirmIfReady();
+    final status = _left <= 7 ? 'expiring' : 'active';
+    switch (url.path) {
+      case '/api/login':
+        return (200, {'token': 'demo'});
+      case '/api/me':
+        return (200, {
+          'id': 2, 'name': 'Priya Sen', 'plan_name': 'Quarterly', 'end_date': _day(_left), 'status': status, 'days_left': _left,
+          'due': _due, 'pending': _confirmAt == null ? 0 : 1, 'today': _day(0), 'payments': _payments,
+          'checkins': [for (final d in _visits) {'day': d}], 'notifications': _notes, 'plans': _plans,
+          'gym': {'name': 'Demo Fitness', 'upi_id': 'demo-gym@example', 'upi_name': 'Demo Fitness'},
+        });
+      case '/api/me/payments':
+        _payments.insert(0, {'id': _payments.length + 1, 'purpose': body['purpose'], 'plan_id': body['plan_id'], 'amount': body['amount'], 'status': 'pending', 'paid_on': _day(0)});
+        _confirmAt = DateTime.now().add(const Duration(seconds: 10));
+        return (201, {'ok': true});
+      case '/api/me/checkin':
+        if (!'${body['code']}'.startsWith('GYMDOOR:')) return (400, {'error': 'This is not the check-in code for your gym. Scan the poster at the door.'});
+        final already = _visits.contains(_day(0));
+        if (!already) _visits.insert(0, _day(0));
+        return (200, {'already': already, 'status': status, 'days_left': _left, 'due': _due});
+      case '/api/me/notifications':
+        final after = int.parse(url.queryParameters['after'] ?? '0');
+        return (200, [for (final n in _notes.reversed) if ((n['id'] as int) > after) n]);
+      case '/api/me/pin' || '/api/me/logout':
+        return (200, {'ok': true});
+    }
+    return (404, {'error': 'Not found.'});
+  }
+}

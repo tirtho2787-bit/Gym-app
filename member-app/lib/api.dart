@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'demo.dart';
+
 /// Set when building: flutter build apk --dart-define=API_URL=https://your-worker.workers.dev
 const builtInServer = String.fromEnvironment('API_URL');
 
@@ -17,7 +19,8 @@ class ApiError implements Exception {
 
 class Api {
   Api({http.Client? client}) : _client = client ?? http.Client();
-  final http.Client _client;
+  http.Client _client;
+  bool get isDemo => _client is DemoClient;
   String server = builtInServer;
   String? token;
 
@@ -57,6 +60,13 @@ class Api {
     return data;
   }
 
+  /// Uses made-up data on this phone. It is not saved, so the next start shows sign-in again.
+  void startDemo() {
+    _client = DemoClient();
+    server = demoServer;
+    token = 'demo';
+  }
+
   Future<void> signIn(String phone, String pin) async {
     token = null;
     final r = await _send('POST', '/login', {'phone': phone, 'pin': pin});
@@ -75,6 +85,10 @@ class Api {
 
   Future<void> forget() async {
     token = null;
+    if (isDemo) {
+      _client = http.Client();
+      server = builtInServer;
+    }
     final p = await SharedPreferences.getInstance();
     await p.remove('token');
     await p.remove('seen');

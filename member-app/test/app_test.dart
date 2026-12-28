@@ -86,6 +86,24 @@ void main() {
     expect(find.text('Priya Sen'), findsOneWidget);
   });
 
+  testWidgets('the demo works without a server', (t) async {
+    await open(t, me(), token: null);
+    await t.tap(find.text('Try the demo'));
+    await t.pumpAndSettle();
+    expect(sent, isEmpty);
+    await t.tap(find.text('Pay ₹1,200'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Open UPI app'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('no real payment opens'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Send to gym'), 200, scrollable: find.byType(Scrollable).first);
+    await t.enterText(find.byType(TextField), '412345678901');
+    await t.tap(find.text('Send to gym'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('waiting for the gym'), findsOneWidget);
+    expect(sent, isEmpty);
+  });
+
   testWidgets('an ended session returns to sign-in', (t) async {
     await open(t, me(), status: 401);
     expect(find.text('Sign in to your gym'), findsOneWidget);

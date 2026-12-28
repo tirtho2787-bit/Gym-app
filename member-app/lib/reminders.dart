@@ -66,6 +66,19 @@ Future<void> startReminders() async {
       constraints: Constraints(networkType: NetworkType.connected));
 }
 
+/// Demo only: shows what a reminder looks like on this phone.
+Future<void> showSample() async {
+  await _init();
+  const body = 'Your Quarterly plan at Demo Fitness ends in 3 days. Renew in the app to keep training.';
+  await _plugin.show(
+    id: 0,
+    title: 'Your plan ends in 3 days',
+    body: body,
+    notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails('reminders', 'Plan and fee reminders', importance: Importance.high, priority: Priority.high, styleInformation: BigTextStyleInformation(body))),
+  );
+}
+
 Future<void> stopReminders() async {
   await Workmanager().cancelAll();
   await _plugin.cancelAll();

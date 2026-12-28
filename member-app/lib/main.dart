@@ -123,6 +123,17 @@ class _SignInScreenState extends State<SignInScreen> {
                   const SizedBox(height: 14),
                 ],
                 FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Signing in…' : 'Sign in')),
+                if (builtInServer.isEmpty) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              widget.api.startDemo();
+                              widget.onSignedIn();
+                            },
+                      child: const Text('Try the demo')),
+                ],
                 if (!_showServer) Center(child: TextButton(onPressed: () => setState(() => _showServer = true), child: const Text('Change server'))),
               ]),
             ),
@@ -243,10 +254,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           tooltip: 'Menu',
           onSelected: (v) async {
             if (v == 'pin') return _changePin();
+            if (v == 'sample') return showSample();
             await widget.api.signOut();
             await widget.onSignedOut();
           },
-          itemBuilder: (_) => const [PopupMenuItem(value: 'pin', child: Text('Change PIN')), PopupMenuItem(value: 'out', child: Text('Sign out'))],
+          itemBuilder: (_) => [if (widget.api.isDemo) const PopupMenuItem(value: 'sample', child: Text('Show a sample reminder')), const PopupMenuItem(value: 'pin', child: Text('Change PIN')), const PopupMenuItem(value: 'out', child: Text('Sign out'))],
         ),
       ]),
       body: RefreshIndicator(
@@ -254,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
           if (_error != null) ...[ErrorNote(_error!), if (me == null) FilledButton(onPressed: _load, child: const Text('Try again'))],
           if (me == null && _error == null) const Padding(padding: EdgeInsets.all(60), child: Center(child: CircularProgressIndicator())),
+          if (me != null && widget.api.isDemo) const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Demo with made-up data. The gym confirms a payment about 10 seconds after you send it; pull down to refresh.', style: TextStyle(color: soft))),
           if (me != null) ..._content(me),
         ]),
       ),
@@ -298,7 +311,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(rupees(p['amount'] as int), style: strong), Text(niceDay(p['paid_on'] as String), style: const TextStyle(color: soft))])),
                 if (p['status'] == 'confirmed')
-                  TextButton(onPressed: () => launchUrl(Uri.parse('${widget.api.server}/r/${p['receipt_token']}'), mode: LaunchMode.externalApplication), child: const Text('View receipt'))
+                  TextButton(onPressed: () => widget.api.isDemo ? _say('Receipts open here once the gym is online') : launchUrl(Uri.parse('${widget.api.server}/r/${p['receipt_token']}'), mode: LaunchMode.externalApplication), child: const Text('View receipt'))
                 else
                   Text(switch (p['status']) { 'pending' => 'Waiting', 'rejected' => 'Not found', _ => 'Cancelled' }, style: const TextStyle(color: soft)),
               ]),
