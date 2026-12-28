@@ -1,3 +1,5 @@
 # Copy to .dev.vars for local use. That file is never committed.
-ADMIN_PASSWORD=change-me-now
+PLATFORM_PASSWORD=change-me-now
 AUTH_SECRET=any-long-random-text
+# Lets a phone on the same Wi-Fi sign in to the panel over plain http. Only for testing; never set it online.
+ALLOW_HTTP=1

@@ -80,3 +80,8 @@ test('month lengths: a plan from the 31st ends on the last day of a short month'
   const n = await add('9000000009', { plan_id: 4, start_date: '2026-01-01' });
   assert.equal((await info(n.id)).end_date, '2026-12-31');
 });
+
+test('a plan can be counted in days', async () => {
+  const m = await add('9000000010', { plan_id: 3, start_date: '2026-01-25' });
+  assert.equal((await info(m.id)).end_date, '2026-02-03');
+});

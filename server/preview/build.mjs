@@ -1,7 +1,8 @@
 // Makes preview/dist/index.html: the whole owner panel in one page, with demo data and no server.
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-const root = new URL('..', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('..', import.meta.url));
 const out = await build({
   entryPoints: [root + 'preview/main.js'], bundle: true, format: 'esm', target: 'es2022', minify: true, write: false, charset: 'utf8', loader: { '.sql': 'text' },
   external: ['node:fs', 'node:crypto', 'fs', 'path', 'crypto'], logLevel: 'warning',
@@ -20,6 +21,6 @@ writeFileSync(root + 'preview/dist/index.html', `<!DOCTYPE html>
 <style>${css}
 :root{color-scheme:light}#note{background:var(--yellow);color:var(--ink);padding:8px 16px;font-size:15px;font-weight:600;text-align:center}
 @media(min-width:820px){#note{margin-left:208px}}</style></head>
-<body><p id="note">Preview with made-up members. Changes are lost when you reload. Owner password: demo</p><div id="app"><p style="padding:24px">Opening the demo gym…</p></div>
+<body><p id="note">Preview with made-up members. Changes are lost when you reload.</p><div id="app"><p style="padding:24px">Opening the demo gym…</p></div>
 <script type="module">${js}</script></body></html>`);
 console.log('preview/dist/index.html written');

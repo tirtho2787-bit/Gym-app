@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler d1 migrations apply gym --local && wrangler dev",
+    "dev": "wrangler d1 migrations apply gym-app --local && wrangler dev",
+    "dev:wifi": "wrangler d1 migrations apply gym-app --local && wrangler dev --ip 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
     "seed": "node scripts/seed.mjs",
     "preview": "node preview/build.mjs",
-    "deploy": "wrangler d1 migrations apply gym --remote && wrangler deploy"
+    "deploy": "wrangler d1 migrations apply gym-app --remote && wrangler deploy"
   },
   "dependencies": {
     "hono": "^5.0.6"

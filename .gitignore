@@ -12,3 +12,6 @@ key.properties
 .idea/
 *.iml
 server/preview/dist/
+server/demo-logins.txt
+.tmp/
+apk/

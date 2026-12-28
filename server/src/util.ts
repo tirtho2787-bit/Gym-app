@@ -1,9 +1,15 @@
 import { HTTPException } from 'hono/http-exception';
 
 export type Env = {
-  Bindings: { DB: D1Database; ASSETS: Fetcher; ADMIN_PASSWORD?: string; AUTH_SECRET?: string };
-  Variables: { memberId: number; tokenHash: string };
+  /** ALLOW_HTTP is only for trying the panel from a phone on the same Wi-Fi. Never set it online. */
+  Bindings: { DB: D1Database; FILES: R2Bucket; ASSETS: Fetcher; PLATFORM_PASSWORD?: string; AUTH_SECRET?: string; ALLOW_HTTP?: string };
+  Variables: { gym: Gym; memberId: number; tokenHash: string };
 };
+export type Gym = {
+  id: number; name: string; owner_name: string; owner_phone: string; password_hash: string; active: number; logo_key: string | null; rules: string;
+  upi_id: string; upi_name: string; whatsapp_after_days: number; block_expired: number; door_code: string;
+};
+export type Unit = 'day' | 'month';
 
 export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429 | 500, message: string): never => {
   throw new HTTPException(status, { message });
@@ -17,8 +23,10 @@ export const addDays = (day: string, n: number) =>
   new Date(Date.parse(day + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
-/** Last day covered by a plan. 1 Jan + 1 month ends 31 Jan; 31 Jan + 1 month ends on the last day of February. */
-export function planEnd(start: string, months: number) {
+/** Last day covered by a plan. 1 Jan + 10 days ends 10 Jan. 1 Jan + 1 month ends 31 Jan; 31 Jan + 1 month ends on the last day of February. */
+export function planEnd(start: string, length: number, unit: Unit) {
+  if (unit === 'day') return addDays(start, length - 1);
+  const months = length;
   const [y, m, d] = start.split('-').map(Number);
   const lastOfTarget = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
   if (d > lastOfTarget) return new Date(Date.UTC(y, m - 1 + months, lastOfTarget)).toISOString().slice(0, 10);
@@ -26,7 +34,7 @@ export function planEnd(start: string, months: number) {
 }
 
 export type Summary = {
-  id: number; name: string; phone: string; joined_on: string; active: number; notes: string;
+  id: number; gym_id: number; name: string; phone: string; joined_on: string; active: number; notes: string; photo_key: string | null;
   sub_id: number | null; plan_id: number | null; plan_name: string | null; start_date: string | null; end_date: string | null;
   balance: number; pending: number;
 };
@@ -41,11 +49,6 @@ export const present = (s: Summary, today: string) => ({
   status: planStatus(s.end_date, today),
   days_left: s.end_date ? daysBetween(today, s.end_date) : null,
 });
-
-export async function settings(db: D1Database): Promise<Record<string, string>> {
-  const { results } = await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
-  return Object.fromEntries(results.map((r) => [r.key, r.value]));
-}
 
 // ---- input checks: everything from a request body goes through one of these ----
 export async function body(c: { req: { json: () => Promise<unknown> } }): Promise<Record<string, unknown>> {

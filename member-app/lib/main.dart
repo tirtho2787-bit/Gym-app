@@ -41,6 +41,8 @@ class _GymAppState extends State<GymApp> {
         title: 'My Gym',
         theme: theme,
         debugShowCheckedModeBanner: false,
+        builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: floor, systemNavigationBarIconBrightness: Brightness.dark), child: child!),
         home: _in
             ? HomeScreen(
                 api: widget.api,
@@ -86,9 +88,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _busy = true;
       _error = null;
     });
-    var s = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
-    if (s.isNotEmpty && !s.contains('://')) s = 'https://$s';
-    widget.api.server = s;
+    widget.api.server = fullAddress(_server.text);
     try {
       await widget.api.signIn(_phone.text, _pin.text.trim());
       widget.onSignedIn();
@@ -109,6 +109,8 @@ class _SignInScreenState extends State<SignInScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Mark(),
+                const SizedBox(height: 18),
                 Text('Sign in to your gym', style: display.copyWith(fontSize: 38)),
                 const SizedBox(height: 6),
                 const Text('Use the PIN your gym gave you.', style: TextStyle(color: soft)),
@@ -208,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Choose a plan', style: display.copyWith(fontSize: 26)),
             for (final p in plans)
-              ListTile(contentPadding: EdgeInsets.zero, title: Text(p['name'] as String, style: strong), subtitle: Text(p['months'] == 1 ? '1 month' : '${p['months']} months'), trailing: Text(rupees(p['price'] as int), style: display.copyWith(fontSize: 24)), onTap: () => Navigator.pop(c, p)),
+              ListTile(contentPadding: EdgeInsets.zero, title: Text(p['name'] as String, style: strong), subtitle: Text(planLength(p)), trailing: Text(rupees(p['price'] as int), style: display.copyWith(fontSize: 24)), onTap: () => Navigator.pop(c, p)),
           ]),
         ),
       ),
@@ -249,7 +251,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final me = _me;
     return Scaffold(
-      appBar: AppBar(title: Text(me == null ? 'My Gym' : (me['gym'] as Map)['name'] as String), actions: [
+      appBar: AppBar(title: me == null ? const Text('My Gym') : _gymName(me['gym'] as Map), actions: [
         PopupMenuButton<String>(
           tooltip: 'Menu',
           onSelected: (v) async {
@@ -274,6 +276,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _gymName(Map gym) => Row(children: [
+        if (gym['logo'] != null) ...[
+          ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.network('${widget.api.server}${gym['logo']}', width: 40, height: 40, cacheWidth: 160, fit: BoxFit.contain, excludeFromSemantics: true, errorBuilder: (_, _, _) => const SizedBox.shrink())),
+          const SizedBox(width: 12),
+        ],
+        Flexible(child: Text(gym['name'] as String, overflow: TextOverflow.ellipsis)),
+      ]);
+
   List<Widget> _content(Map<String, dynamic> me) {
     final status = me['status'] as String, due = me['due'] as int, pending = (me['pending'] as int) > 0;
     final canPay = ((me['gym'] as Map)['upi_id'] as String).isNotEmpty;
@@ -282,25 +294,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final notes = (me['notifications'] as List).cast<Map<String, dynamic>>();
     final month = (me['today'] as String).substring(0, 7);
     final thisMonth = visits.where((v) => (v['day'] as String).startsWith(month)).length;
-    final end = me['end_date'] as String?;
+    final start = me['start_date'] as String?, end = me['end_date'] as String?;
+    final rules = ((me['gym'] as Map)['rules'] as String? ?? '').split('\n').where((r) => r.trim().isNotEmpty);
+    final total = start == null || end == null ? 1 : DateTime.parse(end).difference(DateTime.parse(start)).inDays + 1;
     return [
-      Sheet(children: [
-        Center(child: Plate(status: status, days: me['days_left'] as int?)),
+      HomeHero(children: [
+        Center(child: Plate(status: status, days: me['days_left'] as int?, left: status == 'none' ? 1 : ((me['days_left'] as int) + 1) / total)),
         const SizedBox(height: 16),
-        Center(child: Text(me['name'] as String, style: display.copyWith(fontSize: 30), textAlign: TextAlign.center)),
+        Center(child: Text(me['name'] as String, style: display.copyWith(fontSize: 32, color: Colors.white), textAlign: TextAlign.center)),
         Center(child: Text(end == null ? 'You have no plan yet' : '${me['plan_name']} plan, ${status == 'expired' ? 'ended' : 'ends'} ${niceDay(end)}', textAlign: TextAlign.center)),
-        if (due > 0) Padding(padding: const EdgeInsets.only(top: 6), child: Center(child: Text('${rupees(due)} due', style: strong.copyWith(color: plateRed, fontSize: 20)))),
+        if (due > 0) Padding(padding: const EdgeInsets.only(top: 6), child: Center(child: Text('${rupees(due)} due', style: strong.copyWith(color: plateYellow, fontSize: 20)))),
         const SizedBox(height: 16),
         if (pending)
-          const Text('Your payment is waiting for the gym to confirm it. The receipt will show here.')
+          const Text('Your payment is waiting for the gym to confirm it. The receipt will show here.', textAlign: TextAlign.center)
         else if (!canPay)
-          const Text('Pay your fees at the front desk.', style: TextStyle(color: soft))
+          const Text('Pay your fees at the front desk.', textAlign: TextAlign.center)
         else ...[
-          if (due > 0) ...[FilledButton(onPressed: () => _pay('dues', 'Fees due', due), child: Text('Pay ${rupees(due)}')), const SizedBox(height: 10)],
-          OutlinedButton(onPressed: _choosePlan, child: Text(end == null ? 'Choose a plan' : 'Renew plan')),
+          if (due > 0) ...[FilledButton(style: onDarkMain, onPressed: () => _pay('dues', 'Fees due', due), child: Text('Pay ${rupees(due)}')), const SizedBox(height: 10)],
+          OutlinedButton(style: onDarkQuiet, onPressed: _choosePlan, child: Text(end == null ? 'Choose a plan' : 'Renew plan')),
         ],
       ]),
       Sheet(title: 'Visits this month: $thisMonth', children: [
+        VisitStrip(today: me['today'] as String, days: {for (final v in visits) v['day'] as String}),
+        const SizedBox(height: 12),
         Text(visits.isEmpty ? 'Scan the QR poster by the door on your next visit.' : 'Last visit ${niceDay(visits.first['day'] as String)}'),
       ]),
       if (payments.isNotEmpty)
@@ -321,6 +337,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Sheet(title: 'Messages', children: [
           for (final n in notes.take(10))
             Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(n['title'] as String, style: strong), Text(n['body'] as String), Text(niceDay(n['day'] as String), style: const TextStyle(color: soft, fontSize: 15))])),
+        ]),
+      if (rules.isNotEmpty)
+        Sheet(title: 'Gym rules', children: [
+          for (final r in rules) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(r.trim())),
         ]),
     ];
   }

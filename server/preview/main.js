@@ -1,6 +1,7 @@
 // Runs the real Worker code in the browser on an in-memory SQLite database.
 import initSqlJs from 'sql.js/dist/sql-asm.js';
 import worker from '../src/index.ts';
+import { fail } from '../src/util.ts';
 import migration from '../migrations/0001_init.sql';
 import { fillDemo } from '../scripts/demo-data.mjs';
 
@@ -31,15 +32,19 @@ const DB = {
     try { const r = list.map((s) => s.exec()); sql.run('COMMIT'); return r; } catch (e) { sql.run('ROLLBACK'); throw e; }
   },
 };
-const env = { DB, ADMIN_PASSWORD: 'demo', AUTH_SECRET: 'preview-only-not-a-secret' };
+const FILES = { get: async () => null, delete: async () => {}, put: async () => fail(400, 'Pictures work in the real panel, but not in this preview.') };
+let current = ''; // which demo gym's owner is signed in
+const env = { get PREVIEW_OWNER() { return current; }, DB, FILES, PLATFORM_PASSWORD: 'demo', AUTH_SECRET: 'preview-only-not-a-secret' };
 const ask = (path, init) => worker.fetch(new Request('https://preview.invalid' + path, init), env, { waitUntil() {}, passThroughOnException() {} });
 
-await fillDemo(async (path, body, method = 'POST', headers = {}) => {
-  const r = await ask('/api' + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+await fillDemo(async (path, body, method = body ? 'POST' : 'GET', headers = {}) => {
+  if (path === '/admin/login') { current = body.phone; return {}; }
+  const r = await ask('/api' + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
   const data = await r.json();
   if (!r.ok) throw new Error(path + ': ' + data.error);
   return data;
-}, (n) => worker.scheduled({ scheduledTime: Date.now() - n * 86400000 }, env));
+}, { daysAgo: (n) => worker.scheduled({ scheduledTime: Date.now() - n * 86400000 }, env) });
+current = '9000000001';
 
 const realFetch = window.fetch.bind(window);
 window.fetch = (u, init) => (typeof u === 'string' && u.startsWith('/api/') ? ask(u, init) : realFetch(u, init));

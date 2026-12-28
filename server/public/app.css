@@ -49,13 +49,25 @@ a.row:hover b{text-decoration:underline}
 .plate.big{width:112px;height:112px;font-size:40px}
 .plate.active{--c:var(--green)}.plate.expiring{--c:var(--yellow)}.plate.expired{--c:var(--red)}
 
-.money{display:grid;grid-template-columns:1fr 1fr;margin-bottom:20px;background:var(--ink);color:#fff;border-radius:4px}
+/* The loaded barbell: the one loud thing in the panel. Plate heights step down like real plates on a sleeve. */
+.hero{background:var(--ink);color:#fff;border-radius:6px;margin-bottom:20px;overflow:hidden}
+.hero .top{padding:18px 16px 0;margin:0}.hero .top span,.hero .empty{color:#c5cedb}.hero .empty{padding:16px}
+.barbell{position:relative;display:flex;align-items:center;gap:3px;height:176px;padding:0 14px 0 30px;margin:6px 0 10px}
+.barbell .bar{position:absolute;inset:auto 0 auto 0;top:calc(50% - 7px);height:14px;background:linear-gradient(#e8edf3,#8793a5)}
+.barbell .collar{position:relative;width:14px;height:40px;border-radius:3px;background:#c5cedb;flex:none}
+.barbell a{position:relative;flex:1 1 0;min-width:64px;display:grid;place-content:center;text-align:center;text-decoration:none;color:#fff;background:var(--c);border-radius:8px;box-shadow:inset 5px 0 0 rgb(255 255 255/.18),inset -5px 0 0 rgb(0 0 0/.2)}
+.barbell a.active{--c:#1a7a42;height:168px}.barbell a.expiring{--c:var(--yellow);height:146px;color:var(--ink)}.barbell a.expired{--c:var(--red);height:124px}.barbell a.none{--c:var(--steel);height:102px;color:#0f1a2b}
+.barbell b{font:700 44px/1 "Barlow Condensed",sans-serif}.barbell span{font-size:15px;font-weight:600;line-height:1.15;padding:0 6px}
+.barbell a:focus-visible{outline-color:#fff;outline-offset:-5px}
+@media(hover:hover){.barbell a:hover span{text-decoration:underline}}
+@media(prefers-reduced-motion:no-preference){.barbell a{animation:load .45s cubic-bezier(.2,.9,.3,1) backwards}.barbell a:nth-of-type(2){animation-delay:.08s}.barbell a:nth-of-type(3){animation-delay:.16s}.barbell a:nth-of-type(4){animation-delay:.24s}@keyframes load{from{transform:translateX(110vw)}}}
+.money{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #3d4c65}
 .money>div{padding:16px}.money>div+div{border-left:1px solid #3d4c65}
 .money .num{font-size:34px}.money span{color:#c5cedb;font-size:16px}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 14px;margin:0 -2px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 14px;margin:0 -2px}
 .chips button{background:#fff;color:var(--ink);flex:none;min-height:44px}
 .chips button[aria-pressed=true]{background:var(--ink);color:#fff}
-.head{display:flex;gap:18px;align-items:center;padding:20px 16px}
+.head{display:flex;gap:14px 18px;align-items:center;padding:20px 16px}
 .head .who{min-width:0;overflow-wrap:anywhere}
 form{display:grid;gap:14px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -68,10 +80,22 @@ dialog h2{margin-bottom:14px}
 .login{min-height:100dvh;display:grid;place-content:center;padding:20px;grid-template-columns:min(360px,100%)}
 .login h1{margin-bottom:20px}
 .poster{text-align:center;padding:24px 16px}.poster svg{width:min(320px,100%);height:auto;display:block;margin:16px auto}
+.gymbar{display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:12px}
+.gymbar img,.brand img{width:36px;height:36px;object-fit:contain;border-radius:6px;background:#fff}
+.photo{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.photo.big{width:112px;height:112px}.photo.square{border-radius:6px;object-fit:contain}
+.upload{position:relative;overflow:hidden;width:auto}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;height:100%}.upload:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.logo{display:flex;align-items:center;gap:16px}.logo img,.nologo{width:84px;height:84px;object-fit:contain;border-radius:6px;border:2px solid var(--line)}.nologo{display:grid;place-items:center;color:var(--soft)}
+.check{display:flex;gap:10px;align-items:center}.check input{width:24px;min-height:24px;margin:0;flex:none}
+.steps{list-style:none;margin:0;padding:0 16px 14px;display:grid;gap:10px}.steps li{display:flex;gap:10px;align-items:center}.steps svg{width:22px;height:22px;flex:none}.steps li:not(.ok) svg{color:var(--blue)}
+.mark{display:flex;align-items:center;gap:3px;height:48px;width:44px;flex:none}.mark i{width:12px;border-radius:3px;height:100%;background:var(--green)}.mark i+i{height:78%;background:var(--yellow)}.mark i+i+i{height:56%;background:var(--red)}
+.login .mark{margin-bottom:18px}
+.poster img{width:110px;height:110px;object-fit:contain}
+@media(max-width:560px){.head{flex-wrap:wrap}.head .who{flex-basis:100%}}
 @media(min-width:820px){
+  .gymbar{display:none}.barbell{height:216px}.barbell a.active{height:204px}.barbell a.expiring{height:178px}.barbell a.expired{height:152px}.barbell a.none{height:126px}.barbell b{font-size:56px}.barbell a{max-width:150px}
   .shell{padding:0 0 0 208px}
   nav{inset:0 auto 0 0;width:208px;flex-direction:column;padding:20px 0}
-  nav .brand{display:block;color:#fff;font:700 26px/1.1 "Barlow Condensed",sans-serif;padding:0 20px 20px;overflow-wrap:anywhere}
+  nav .brand{display:grid;gap:10px;color:#fff;font:700 26px/1.1 "Barlow Condensed",sans-serif;padding:0 20px 20px;overflow-wrap:anywhere}
   nav a{flex:none;flex-direction:row;gap:12px;padding:13px 20px;font-size:17px}
   nav a[aria-current]{box-shadow:inset 5px 0 0 var(--yellow);background:#26374f}
   main{padding:32px 32px 48px}.toast{bottom:28px}

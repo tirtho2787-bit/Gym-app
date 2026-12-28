@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { start, today, plus, PASSWORD } from './server.mjs';
+import { start, today, plus } from './server.mjs';
 let s;
 before(async () => { s = await start(8812); });
 after(() => s.stop());
@@ -66,12 +66,14 @@ test('bad input is refused with a clear message', async () => {
   assert.equal((await s.admin('/members', { body: { name: 'X', phone: '9100000005' } })).status, 409);
   assert.equal((await s.admin('/members', { body: { name: 'X', phone: '9100000011', plan_id: 1, start_date: '2026-02-31' } })).status, 400);
   assert.equal((await fetch(s.base + '/api/admin/login', { method: 'POST', body: 'password=x' })).status, 400);
+  for (const body of [{ length: 0, unit: 'day' }, { length: 2, unit: 'week' }, { length: 1.5, unit: 'month' }])
+    assert.equal((await s.admin('/plans', { body: { name: 'X', price: 1, ...body } })).status, 400);
 });
 
 test('changing the owner password replaces the starting one', async () => {
   const next = 'a-much-better-password';
   assert.equal((await s.admin('/settings/password', { body: { current: 'nope', next } })).status, 400);
-  assert.equal((await s.admin('/settings/password', { body: { current: PASSWORD, next } })).status, 200);
-  assert.equal((await s.call('/api/admin/login', { body: { password: PASSWORD } })).status, 401);
-  assert.equal((await s.call('/api/admin/login', { body: { password: next } })).status, 200);
+  assert.equal((await s.admin('/settings/password', { body: { current: s.admin.password, next } })).status, 200);
+  assert.equal((await s.call('/api/admin/login', { body: { phone: s.admin.phone, password: s.admin.password } })).status, 401);
+  assert.equal((await s.call('/api/admin/login', { body: { phone: s.admin.phone, password: next } })).status, 200);
 });

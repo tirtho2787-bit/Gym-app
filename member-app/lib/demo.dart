@@ -15,9 +15,9 @@ class DemoClient extends http.BaseClient {
   final _payments = <Map<String, dynamic>>[], _notes = <Map<String, dynamic>>[];
   final _visits = <String>[_day(-1), _day(-3), _day(-4), _day(-6)];
   static const _plans = [
-    {'id': 1, 'name': 'Monthly', 'months': 1, 'price': 1000},
-    {'id': 2, 'name': 'Quarterly', 'months': 3, 'price': 2700},
-    {'id': 4, 'name': 'Yearly', 'months': 12, 'price': 9000},
+    {'id': 1, 'name': 'Monthly', 'length': 1, 'unit': 'month', 'price': 1000},
+    {'id': 2, 'name': 'Quarterly', 'length': 3, 'unit': 'month', 'price': 2700},
+    {'id': 4, 'name': 'Yearly', 'length': 12, 'unit': 'month', 'price': 9000},
   ];
   int _due = 1200, _left = 5;
   DateTime? _confirmAt;
@@ -37,7 +37,7 @@ class DemoClient extends http.BaseClient {
     if (p['purpose'] == 'dues') {
       _due = 0;
     } else {
-      _left += (_plans.firstWhere((x) => x['id'] == p['plan_id'])['months'] as int) * 30;
+      _left += (_plans.firstWhere((x) => x['id'] == p['plan_id'])['length'] as int) * 30;
     }
     _note('Payment received', 'Receipt R-${'${p['id']}'.padLeft(4, '0')} for your payment is in the app.', 'receipt');
   }
@@ -57,10 +57,10 @@ class DemoClient extends http.BaseClient {
         return (200, {'token': 'demo'});
       case '/api/me':
         return (200, {
-          'id': 2, 'name': 'Priya Sen', 'plan_name': 'Quarterly', 'end_date': _day(_left), 'status': status, 'days_left': _left,
+          'id': 2, 'name': 'Priya Sen', 'plan_name': 'Quarterly', 'start_date': _day(_left - 90), 'end_date': _day(_left), 'status': status, 'days_left': _left,
           'due': _due, 'pending': _confirmAt == null ? 0 : 1, 'today': _day(0), 'payments': _payments,
           'checkins': [for (final d in _visits) {'day': d}], 'notifications': _notes, 'plans': _plans,
-          'gym': {'name': 'Demo Fitness', 'upi_id': 'demo-gym@example', 'upi_name': 'Demo Fitness'},
+          'gym': {'name': 'Demo Fitness', 'logo': null, 'rules': 'Carry a clean towel and separate gym shoes.\nPut plates and dumbbells back after your set.', 'upi_id': 'demo-gym@example', 'upi_name': 'Demo Fitness'},
         });
       case '/api/me/payments':
         _payments.insert(0, {'id': _payments.length + 1, 'purpose': body['purpose'], 'plan_id': body['plan_id'], 'amount': body['amount'], 'status': 'pending', 'paid_on': _day(0)});
