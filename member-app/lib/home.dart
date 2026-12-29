@@ -6,11 +6,12 @@ import 'pay.dart';
 import 'reminders.dart';
 import 'scan.dart';
 import 'ui.dart';
+import 'workout.dart';
 
 typedef Json = Map<String, dynamic>;
 List<Json> _list(Object? v) => (v as List).cast<Json>();
 
-/// Three tabs over one copy of the member's data.
+/// Four tabs over one copy of the member's data.
 class Home extends StatefulWidget {
   const Home({super.key, required this.api, required this.onSignedOut});
   final Api api;
@@ -73,6 +74,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Widget build(BuildContext context) => CupertinoTabScaffold(
         tabBar: CupertinoTabBar(activeColor: tint, inactiveColor: second, items: const [
           BottomNavigationBarItem(icon: Icon(CupertinoIcons.house_fill), label: 'Home'),
+          BottomNavigationBarItem(icon: Icon(CupertinoIcons.flame_fill), label: 'Workout'),
           BottomNavigationBarItem(icon: Icon(CupertinoIcons.creditcard_fill), label: 'Payments'),
           BottomNavigationBarItem(icon: Icon(CupertinoIcons.person_crop_circle_fill), label: 'Account'),
         ]),
@@ -84,7 +86,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()), slivers: [
                 CupertinoSliverNavigationBar(
                     heroTag: 'tab$tab', trailing: tab == 0 && me != null ? _logo(me['gym'] as Json) : null, transitionBetweenRoutes: false, border: null,
-                    largeTitle: Text(switch (tab) { 0 => me == null ? 'My Gym' : (me['gym'] as Json)['name'] as String, 1 => 'Payments', _ => 'Account' })),
+                    largeTitle: Text(switch (tab) { 0 => me == null ? 'My Gym' : (me['gym'] as Json)['name'] as String, 1 => 'Workout', 2 => 'Payments', _ => 'Account' })),
                 CupertinoSliverRefreshControl(onRefresh: _load),
                 SliverSafeArea(
                   top: false,
@@ -94,7 +96,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       if (error != null) ErrorNote(error),
                       if (me == null && error == null) const Padding(padding: EdgeInsets.all(80), child: CupertinoActivityIndicator(radius: 14)),
                       if (me == null && error != null) BigButton('Try again', onPressed: _load),
-                      if (me != null) ...switch (tab) { 0 => _home(me), 1 => _payments(me), _ => _account(me) },
+                      if (me != null) ...switch (tab) { 0 => _home(me), 1 => [WorkoutTab(workout: me['workout'] as Json?, today: me['today'] as String)], 2 => _payments(me), _ => _account(me) },
                     ]),
                   ),
                 ),

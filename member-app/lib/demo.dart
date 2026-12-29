@@ -19,6 +19,14 @@ class DemoClient extends http.BaseClient {
     {'id': 2, 'name': 'Quarterly', 'length': 3, 'unit': 'month', 'price': 2700},
     {'id': 4, 'name': 'Yearly', 'length': 12, 'unit': 'month', 'price': 9000},
   ];
+  static const _workout = {
+    'id': 1, 'name': 'Push, pull, legs',
+    'days': [
+      {'name': 'Push', 'items': [{'ex': 'bench', 'name': 'Bench press', 'sets': 4, 'reps': '8'}, {'ex': 'press', 'name': 'Overhead press', 'sets': 3, 'reps': '8-10'}, {'ex': 'raise', 'name': 'Lateral raise', 'sets': 3, 'reps': '12'}, {'ex': 'triceps', 'name': 'Triceps extension', 'sets': 3, 'reps': '12'}]},
+      {'name': 'Pull', 'items': [{'ex': 'deadlift', 'name': 'Deadlift', 'sets': 3, 'reps': '5'}, {'ex': 'pullup', 'name': 'Pull-up', 'sets': 3, 'reps': '6-8'}, {'ex': 'row', 'name': 'Bent-over row', 'sets': 3, 'reps': '10'}, {'ex': 'curl', 'name': 'Biceps curl', 'sets': 3, 'reps': '12'}]},
+      {'name': 'Legs', 'items': [{'name': 'Cycling', 'sets': 1, 'reps': '10 min'}, {'ex': 'squat', 'name': 'Barbell squat', 'sets': 4, 'reps': '8'}, {'ex': 'lunge', 'name': 'Dumbbell lunge', 'sets': 3, 'reps': '10'}, {'ex': 'crunch', 'name': 'Crunch', 'sets': 3, 'reps': '15'}]},
+    ],
+  };
   int _due = 1200, _left = 5;
   DateTime? _confirmAt;
 
@@ -59,7 +67,7 @@ class DemoClient extends http.BaseClient {
         return (200, {
           'id': 2, 'name': 'Priya Sen', 'phone': '9000000011', 'joined_on': _day(-86), 'plan_name': 'Quarterly', 'start_date': _day(_left - 90), 'end_date': _day(_left), 'status': status, 'days_left': _left,
           'due': _due, 'pending': _confirmAt == null ? 0 : 1, 'today': _day(0), 'payments': _payments,
-          'checkins': [for (final d in _visits) {'day': d}], 'notifications': _notes, 'plans': _plans,
+          'checkins': [for (final d in _visits) {'day': d}], 'notifications': _notes, 'plans': _plans, 'workout': _workout,
           'gym': {'name': 'Demo Fitness', 'logo': null, 'rules': 'Carry a clean towel and separate gym shoes.\nPut plates and dumbbells back after your set.', 'upi_id': 'demo-gym@example', 'upi_name': 'Demo Fitness'},
         });
       case '/api/me/payments':

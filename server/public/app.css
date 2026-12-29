@@ -149,3 +149,7 @@ dialog.alert .two button{min-height:48px;text-align:center;color:var(--tint)}dia
 .ring img{width:78%;height:78%;border-radius:50%;object-fit:cover}.poster img{width:96px;height:96px;object-fit:contain;border-radius:20px;margin-bottom:12px}
 .seg{overflow-x:auto;scrollbar-width:none}.seg button{white-space:nowrap;min-width:max-content;padding:0 7px}
 @media(min-width:860px){.tabs .brand{display:flex;align-items:center;gap:10px}.onlyphone{display:none}}
+.pic{width:52px;height:52px;border-radius:12px;background:light-dark(#e6e8ed,#3a3b40);flex:none;display:grid;place-items:center;color:var(--second)}.pic img{width:100%;height:100%;object-fit:contain}.row.px{--inset:80px}.tint{color:var(--tint)}
+.player{height:min(100vw,46dvh,420px);border-radius:18px;margin-bottom:14px}.player[hidden]{display:none}.works{color:light-dark(#c4290f,#ff8a6e);font-weight:600;padding:0 4px 14px}
+.dayname input{text-align:left;font-weight:600}.dayname .bare{flex:none;font-size:15px}.item .bare{margin-right:-10px}.bare.red{color:var(--red)}.bare.second{color:var(--second)}
+.row .who .sets{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:15px}.sets input{background:light-dark(#e3e3e9,#48484a);border-radius:9px;min-height:40px;width:52px;text-align:center}.sets .reps{width:84px}

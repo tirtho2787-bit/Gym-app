@@ -1,0 +1,14 @@
+{
+ "squat": "Barbell squat",
+ "deadlift": "Deadlift",
+ "bench": "Bench press",
+ "press": "Overhead press",
+ "row": "Bent-over row",
+ "pullup": "Pull-up",
+ "pushup": "Push-up",
+ "lunge": "Dumbbell lunge",
+ "curl": "Biceps curl",
+ "raise": "Lateral raise",
+ "triceps": "Triceps extension",
+ "crunch": "Crunch"
+}

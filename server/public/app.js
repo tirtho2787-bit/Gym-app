@@ -1,6 +1,7 @@
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useCallback } from '/vendor/preact.js';
 import qrcode from '/vendor/qrcode.js';
 import ICONS from '/icons.js';
+import EXERCISES from '/exercises.js';
 
 // ---- helpers ----
 const rs = (n) => '₹' + Number(n).toLocaleString('en-IN');
@@ -203,7 +204,7 @@ function AddMember({ close, from }) {
     <${Wait} s=${plans}>${(p) => html`<${PlanFields} plans=${p} optional start=${iso()} />`}<//><${Group}><${Notes} hint="Notes, only you see these" /><//><//>`;
 }
 function Member({ id }) {
-  const s = useData('/members/' + id), plans = useData('/plans');
+  const s = useData('/members/' + id), plans = useData('/plans'), workouts = useData('/workouts');
   const [open, setOpen] = useState(''), [pin, setPin] = useState(null);
   const shut = () => setOpen('');
   const done = async (msg) => { shut(); toast(msg); await s.load(); };
@@ -213,6 +214,7 @@ function Member({ id }) {
     <div class="quick"><a href=${'tel:+91' + m.phone}><${Icon} n="phone" />Call</a><a target="_blank" rel="noopener" href=${'https://wa.me/91' + m.phone}><${Icon} n="chat" />WhatsApp</a>
       <button disabled=${here} onClick=${act(() => post(`/members/${id}/checkin`).then(s.load), `${m.name} is checked in`)}><${Icon} n=${here ? 'done' : 'checkin'} />${here ? 'Here today' : 'Check in'}</button><button onClick=${() => setOpen('plan')}><${Icon} n="plans" />${m.status === 'none' ? 'Add plan' : 'Renew'}</button></div>
     <div class="due"><div><span class="second sm">${m.due ? 'Fees due' : 'Fees'}</span><strong class="num">${m.due ? rs(m.due) : 'All paid'}</strong></div>${m.due > 0 && html`<button class="btn" onClick=${() => setOpen('pay')}>Take payment</button>`}</div>
+    <${Group} title="Workout"><button class="row" onClick=${() => setOpen('workout')}><div class="who"><b>${m.workout?.name ?? 'No workout yet'}</b><span>${m.workout ? m.workout.days.map((d) => d.name).join(', ') : 'Choose one to show in their app'}</span></div><${Chev} /></button><//>
     ${m.notes && html`<${Group} title="Notes"><div class="row"><span class="plain">${m.notes}</span></div><//>`}
     <${Group} title="Plans">${m.subscriptions.map((x) => html`<button class="row" key=${x.id} disabled=${!!x.cancelled} onClick=${ask('Remove plan?', `${x.plan_name}, ${rs(x.price)}. Its price will no longer count as due.`, 'Remove', () => post(`/subscriptions/${x.id}/cancel`).then(s.load), 'Plan removed')}><div class="who"><b>${x.plan_name}</b><span>${nice(x.start_date)} to ${nice(x.end_date)}</span></div><span class="end num">${x.cancelled ? 'Removed' : rs(x.price)}</span></button>`)}${!m.subscriptions.length && html`<p class="empty">No plan yet.</p>`}<//>
     <${Group} title="Payments">${m.payments.map((p) => html`<${PayRow} key=${p.id} p=${p} reload=${s.load} />`)}${!m.payments.length && html`<p class="empty">No payments yet.</p>`}<//>
@@ -221,6 +223,9 @@ function Member({ id }) {
     ${open === 'pay' && html`<${Sheet} title="Take payment" save="Save" close=${shut} onSave=${(v) => post(`/members/${id}/payments`, v).then(() => done('Payment saved, receipt sent'))}>
       <div class="amount"><span>₹</span><input class="num" name="amount" inputmode="numeric" required aria-label="Amount in rupees" defaultValue=${m.due} /></div><${Group} foot=${`${m.name} owes ${rs(m.due)}. You can take part of it now.`}><${Method} /><//><//>`}
     ${open === 'plan' && html`<${Sheet} title=${m.status === 'none' ? 'Add plan' : 'Renew plan'} save="Save" close=${shut} onSave=${(v) => post(`/members/${id}/subscriptions`, v).then(() => done('Plan saved'))}><${Wait} s=${plans}>${(p) => html`<${PlanFields} plans=${p} start=${m.days_left >= 0 && m.end_date ? new Date(Date.parse(m.end_date) + DAY).toISOString().slice(0, 10) : iso()} />`}<//><//>`}
+    ${open === 'workout' && html`<${Sheet} title="Workout" close=${shut}><${Wait} s=${workouts}>${(all) => { const give = (w) => () => api(`/members/${id}/workout`, { workout_id: w?.id ?? null }, 'PUT').then(() => done(w ? 'Workout saved, it is in their app' : 'Workout removed'), (e) => toast(e.message));
+      return html`${all.length > 0 && html`<${Group}>${all.map((w) => html`<button class="row" key=${w.id} aria-pressed=${w.id === m.workout?.id} onClick=${give(w)}><div class="who"><b>${w.name}</b><span>${w.days.map((d) => d.name).join(', ')}</span></div>${w.id === m.workout?.id && html`<span class="green"><${Icon} n="done" /></span>`}</button>`)}<//>`}
+      <${Group} foot=${all.length ? '' : 'You have no workouts yet. Make one, then give it to your members.'}><a class="row act" href="#more-workouts">${all.length ? 'Edit workouts' : 'Make a workout'}</a>${m.workout && html`<button class="row act red" onClick=${give(null)}>Remove from ${m.name}</button>`}<//>`; }}<//><//>`}
     ${open === 'edit' && html`<${Sheet} title="Edit member" save="Save" close=${shut} onSave=${(v) => api('/members/' + id, v, 'PATCH').then(() => done('Changes saved'))}>
       <${Group}><${Field} label="Name"><input name="name" required defaultValue=${m.name} /><//><${Field} label="Mobile"><input name="phone" type="tel" required defaultValue=${m.phone} /><//><//><${Group}><${Notes} value=${m.notes} hint="Notes, only you see these" /><//><${Group}><${Upload} class="row act" path=${`/members/${id}/photo`} square done=${() => done('Photo saved')}>${m.photo_key ? 'Change photo' : 'Add photo'}<//><//>
       <${Group} foot="Members who are turned off are signed out and get no reminders."><button type="button" class="row act" onClick=${ask('Make a new PIN?', 'The old PIN stops working and the member is signed out.', 'New PIN', async () => { const r = await post(`/members/${id}/pin`); shut(); setPin(r); })}>New app PIN</button>
@@ -280,7 +285,7 @@ function More({ gymChanged }) {
     <${Group} foot=${v.block_expired ? 'Members without a running plan cannot check in.' : 'Members can check in even after their plan ends. You see it on Today.'}><${SettingsRow} to="#more" n="rules" color="#5856d6" label="Gym rules" end=${v.rules ? '' : 'None yet'} onClick=${pick('rules')} />
       <label class="row ic"><${Badge} n="lock" color="#d70015" /><span class="plain">Stop entry without a plan</span><input class="switch" type="checkbox" role="switch" checked=${v.block_expired} onChange=${(e) => save({ block_expired: e.target.checked }).catch((x) => { toast(x.message); s.load(); })} /></label><//>
     <${Group}><${SettingsRow} to="#more" n="money" color="#248a3d" label="UPI ID" end=${v.upi_id || 'Not set'} onClick=${pick('upi')} />
-      <${SettingsRow} to="#more-plans" n="plans" color="#c25e00" label="Plans and prices" /><${SettingsRow} to="#more-door" n="qr" color="#3a3a3c" label="Door QR poster" /><//>
+      <${SettingsRow} to="#more-plans" n="plans" color="#c25e00" label="Plans and prices" /><${SettingsRow} to="#more-workouts" n="workout" color="#c2185b" label="Workouts" /><${SettingsRow} to="#more-door" n="qr" color="#3a3a3c" label="Door QR poster" /><//>
     <${Group} foot=${`App reminders go out every day at 9 am. WhatsApp is suggested after ${v.whatsapp_after_days} ${v.whatsapp_after_days === 1 ? 'day' : 'days'} without payment.`}><${SettingsRow} to="#more" n="chat" color="#248a3d" label="Suggest WhatsApp after" end=${`${v.whatsapp_after_days} ${v.whatsapp_after_days === 1 ? 'day' : 'days'}`} onClick=${pick('days')} /><button class="row ic act" onClick=${remind}><${Badge} n="bell" color="#d70015" />Send app reminders now</button><//>
     <${Group}><${SettingsRow} to="#more" n="lock" color="#636366" label="Change password" onClick=${pick('password')} /><button class="row ic act red" onClick=${act(async () => { await post('/logout'); signedOut(); })}><${Badge} n="out" color="#d70015" />Sign out</button><//>
     ${open === 'gym' && html`<${Sheet} title="Name and logo" save="Save" close=${() => setOpen('')} onSave=${save}><div class="pickgym"><${Logo} src=${v.logo} name=${v.name} /><${Upload} class="pill" path="/settings/logo" done=${async () => { await s.load(); gymChanged(); toast('Logo saved'); }}>${v.logo ? 'Change logo' : 'Add logo'}<//></div>
@@ -296,6 +301,62 @@ function Plans() {
   return html`<${Page} title="Plans" back=${['#more', 'Settings']} action=${html`<${AddButton} label="Add plan" onClick=${() => setPlan({})} />`}><${Wait} s=${s}>${(l) => html`<${Group} foot="Changing a price does not affect plans members already have.">${l.map((p) => html`<button class="row" key=${p.id} onClick=${() => setPlan(p)}><div class="who"><b>${p.name}</b><span>${length(p)}${p.active ? '' : ', not offered'}</span></div><span class="end num">${rs(p.price)}</span><${Chev} /></button>`)}<//>`}<//>
     ${plan && html`<${Sheet} title=${plan.id ? 'Edit plan' : 'New plan'} save="Save" close=${() => setPlan(null)} onSave=${save}><${Group}><${Field} label="Name"><input name="name" required maxlength="40" placeholder="Required" defaultValue=${plan.name ?? ''} /><//><${Field} label="Length"><input name="length" type="number" min="1" max="1825" required defaultValue=${plan.length ?? 1} /><//><${Field} label="Counted in"><select name="unit"><option value="month" selected=${plan.unit !== 'day'}>Months</option><option value="day" selected=${plan.unit === 'day'}>Days</option></select><//><${Field} label="Price (₹)"><input name="price" inputmode="numeric" required placeholder="Required" defaultValue=${plan.price ?? ''} /><//><//>
       ${plan.id && html`<${Group}><${Field} label="Offer this plan"><input class="switch" type="checkbox" role="switch" name="active" defaultChecked=${!!plan.active} /><//><//>`}<//>`}<//>`;
+}
+
+// ---- Workouts ----
+const exercise = (id) => EXERCISES.find((e) => e.id === id);
+const Pic = ({ id }) => html`<span class="pic" aria-hidden="true">${id ? html`<img src=${exercise(id).pic} alt="" loading="lazy" />` : html`<${Icon} n="workout" />`}</span>`;
+/** The moving 3D figure. Its code is only fetched when someone opens an exercise. */
+function Player({ id }) {
+  const box = useRef(), [bad, setBad] = useState(false);
+  useEffect(() => {
+    let stop, gone = false;
+    import('/workout3d.js').then((m) => { if (!gone) stop = m.mountPlayer(box.current, id); }).catch(() => setBad(true));
+    return () => { gone = true; stop?.(); };
+  }, [id]);
+  return html`${bad && html`<div class="err" role="alert">The animation could not open. Check the internet, or try the latest Chrome or Safari.</div>`}<div class="player" hidden=${bad} ref=${box}></div>`;
+}
+const ExerciseSheet = ({ e, close }) => html`<${Sheet} title=${e.name} close=${close}><${Player} id=${e.id} /><p class="works">${e.works.join(', ')}</p><${Group}>${e.tips.map((t) => html`<div class="row" key=${t}><span class="plain">${t}</span></div>`)}<//><//>`;
+const PARTS = ['All', ...new Set(EXERCISES.map((e) => e.part))];
+function Library({ onPick, end }) {
+  const [part, setPart] = useState('All');
+  return html`<${Seg} label="Body part" items=${PARTS.map((p) => [p, p])} value=${part} set=${setPart} /><${Group}>${EXERCISES.filter((e) => part === 'All' || e.part === part).map((e) => html`<button type="button" class="row px" key=${e.id} onClick=${() => onPick(e)}><${Pic} id=${e.id} /><div class="who"><b>${e.name}</b><span>${e.works.join(', ')}</span></div>${end}</button>`)}<//>`;
+}
+function Exercises() {
+  const [e, setE] = useState(null);
+  return html`<${Page} title="Exercises" back=${['#more-workouts', 'Workouts']}><${Library} onPick=${setE} end=${html`<${Chev} />`} />${e && html`<${ExerciseSheet} key=${e.id} e=${e} close=${() => setE(null)} />`}<//>`;
+}
+function PickExercise({ add, close }) {
+  const [own, setOwn] = useState('');
+  const addOwn = () => own.trim() && add({ name: own.trim(), sets: 1, reps: '10 min' });
+  return html`<${Sheet} title="Add exercise" close=${close}><${Library} onPick=${(e) => add({ ex: e.id, name: e.name, sets: 3, reps: '10' })} end=${html`<span class="tint"><${Icon} n="plus" /></span>`} />
+    <${Group} title="Something else" foot="For a machine or cardio that is not in the list. It has no animation."><${Field} label="Name"><input maxlength="40" placeholder="Treadmill run" value=${own} onInput=${(e) => setOwn(e.target.value)} onKeyDown=${(e) => e.key === 'Enter' && addOwn()} /><//><button type="button" class="row act" disabled=${!own.trim()} onClick=${addOwn}>Add this</button><//><//>`;
+}
+function EditWorkout({ w, close, saved }) {
+  const [days, setDays] = useState(() => w.days ?? [{ name: 'Day 1', items: [] }]), [pick, setPick] = useState(null);
+  const change = (d, f) => setDays((all) => all.map((x, i) => (i === d ? f(x) : x)));
+  const item = (d, n, v) => change(d, (x) => ({ ...x, items: x.items.map((y, i) => (i === n ? { ...y, ...v } : y)) }));
+  const save = async (v) => {
+    const b = { name: v.workout, days: days.map((d) => ({ name: d.name, items: d.items.map((i) => ({ ...(i.ex ? { ex: i.ex } : { name: i.name }), sets: i.sets, reps: i.reps })) })) };
+    const empty = days.find((d) => !d.items.length);
+    if (empty) throw new Error(`Add an exercise to ${empty.name || 'each day'}, or remove the day.`);
+    await (w.id ? api('/workouts/' + w.id, b, 'PATCH') : post('/workouts', b)); saved('Workout saved');
+  };
+  const members = `${w.members} ${w.members === 1 ? 'member' : 'members'}`;
+  return html`<${Sheet} title=${w.id ? 'Edit workout' : 'New workout'} save="Save" close=${close} onSave=${save}><${Group} foot=${w.members ? `${members} will see the changes in the app.` : ''}><${Field} label="Name"><input name="workout" required maxlength="40" placeholder="Required" defaultValue=${w.name ?? ''} /><//><//>
+    ${days.map((d, n) => html`<${Group} key=${n}><div class="field dayname"><input aria-label=${`Name of day ${n + 1}`} required maxlength="30" value=${d.name} onInput=${(e) => change(n, (x) => ({ ...x, name: e.target.value }))} />${days.length > 1 && html`<button type="button" class="bare red" onClick=${() => setDays(days.filter((_, i) => i !== n))}>Remove day</button>`}</div>
+      ${d.items.map((x, i) => html`<div class="row px item" key=${i}><${Pic} id=${x.ex} /><div class="who"><b>${x.name}</b><div class="sets"><input type="number" min="1" max="10" required aria-label=${`Sets of ${x.name}`} value=${x.sets} onInput=${(e) => item(n, i, { sets: e.target.value })} /><span>${Number(x.sets) === 1 ? 'set' : 'sets'} of</span><input class="reps" required maxlength="12" aria-label=${`Reps of ${x.name}`} value=${x.reps} onInput=${(e) => item(n, i, { reps: e.target.value })} /></div></div>
+        <button type="button" class="bare second" aria-label=${`Remove ${x.name}`} onClick=${() => change(n, (y) => ({ ...y, items: y.items.filter((_, k) => k !== i) }))}><${Icon} n="x" /></button></div>`)}
+      <button type="button" class="row act" onClick=${() => setPick(n)}>Add exercise</button><//>`)}
+    <${Group}>${days.length < 7 && html`<button type="button" class="row act" onClick=${() => setDays([...days, { name: `Day ${days.length + 1}`, items: [] }])}>Add another day</button>`}
+      ${w.id && html`<button type="button" class="row act red" onClick=${ask('Delete this workout?', w.members ? `${members} will have no workout in the app.` : 'No members use it.', 'Delete', async () => { await api('/workouts/' + w.id, undefined, 'DELETE'); saved('Workout deleted'); })}>Delete workout</button>`}<//><//>
+    ${pick !== null && html`<${PickExercise} close=${() => setPick(null)} add=${(x) => { change(pick, (d) => ({ ...d, items: [...d.items, x] })); setPick(null); }} />`}`;
+}
+function Workouts() {
+  const s = useData('/workouts'), [w, setW] = useState(null);
+  return html`<${Page} title="Workouts" back=${['#more', 'Settings']} action=${html`<${AddButton} label="New workout" onClick=${() => setW({})} />`}><${Wait} s=${s}>${(all) => html`<${Group} foot=${all.length ? "Open a member and tap Workout to give them one of these." : ''}>${all.map((x) => html`<button class="row" key=${x.id} onClick=${() => setW(x)}><div class="who"><b>${x.name}</b><span>${x.days.map((d) => d.name).join(', ')}</span></div><span class="end num">${x.members} ${x.members === 1 ? 'member' : 'members'}</span><${Chev} /></button>`)}${!all.length && html`<p class="empty">Tap + to make your first workout.</p>`}<//>
+    <${Group}><a class="row px" href="#more-exercises"><${Pic} id="squat" /><div class="who"><b>Exercises in 3D</b><span>${EXERCISES.length} exercises with tips</span></div><${Chev} /></a><//>`}<//>
+    ${w && html`<${EditWorkout} key=${w.id ?? 'new'} w=${w} close=${() => setW(null)} saved=${(m) => { setW(null); toast(m); s.load(); }} />`}<//>`;
 }
 function Door() {
   const s = useData('/settings');
@@ -346,7 +407,7 @@ function App() {
   if (state === 'out') return html`<${Login} ok=${loadGym} />`;
   const [a = '', b = ''] = hash.slice(1).split('-');
   const page = a === 'members' && /^\d+$/.test(b) ? html`<${Member} key=${b} id=${b} />` : a === 'members' ? html`<${Members} filter=${b} />` : a === 'money' ? html`<${Money} />` : a === 'enquiries' ? html`<${Enquiries} />`
-    : a === 'more' && b === 'door' ? html`<${Door} />` : a === 'more' && b === 'plans' ? html`<${Plans} />` : a === 'more' ? html`<${More} gymChanged=${loadGym} />` : html`<${Today} gym=${gym} />`;
+    : a === 'more' && b === 'door' ? html`<${Door} />` : a === 'more' && b === 'plans' ? html`<${Plans} />` : a === 'more' && b === 'workouts' ? html`<${Workouts} />` : a === 'more' && b === 'exercises' ? html`<${Exercises} />` : a === 'more' ? html`<${More} gymChanged=${loadGym} />` : html`<${Today} gym=${gym} />`;
   const tab = TABS.some((t) => t[0] === a) ? a : 'today';
   return html`<div class="shell">${page}<nav class="tabs" aria-label="Main"><div class="brand"><${Logo} src=${gym.logo} name=${gym.name} />${gym.name}</div>${TABS.map(([k, l]) => html`<a key=${k} href=${'#' + k} aria-current=${tab === k ? 'page' : undefined}><${Icon} n=${k} />${l}</a>`)}</nav>${extras}</div>`;
 }

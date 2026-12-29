@@ -10,10 +10,10 @@ const notes = async (id) => (await s.admin('/members/' + id)).data.reminders.map
 const queue = async () => (await s.admin('/home')).data.whatsapp;
 
 test('ending-soon reminders go out at 7, 3, 1 and 0 days, once each', async () => {
-  const m = await add('9200000001', { plan_id: 1, paid: 1000, method: 'cash' });
+  const m = await add('9200000001', { plan_id: 3, paid: 500, method: 'cash' });
   const end = (await s.admin('/members/' + m.id)).data.end_date;
   for (const left of [8, 7, 7, 5, 3, 1, 0]) await s.cron(plus(end, -left));
-  assert.deepEqual((await notes(m.id)).reverse(), ['₹1,000 received', 'Your plan ends in 7 days', 'Your plan ends in 3 days', 'Your plan ends tomorrow', 'Your plan ends today']);
+  assert.deepEqual((await notes(m.id)).reverse(), ['₹500 received', 'Your plan ends in 7 days', 'Your plan ends in 3 days', 'Your plan ends tomorrow', 'Your plan ends today']);
 });
 
 test('app reminder first; WhatsApp only after 3 days unpaid; paying clears it', async () => {

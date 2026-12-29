@@ -4,12 +4,13 @@ import { h, render } from '/vendor/preact.js';
 import worker from '../src/index.ts';
 import demoLogo from '../scripts/demo-logos/demo-fitness.png';
 import yardLogo from '../scripts/demo-logos/iron-yard.png';
-import migration from '../migrations/0001_init.sql';
+import tables from '../migrations/0001_init.sql';
+import workouts from '../migrations/0002_workouts.sql';
 import { fillDemo } from '../scripts/demo-data.mjs';
 
 const SQL = await initSqlJs();
 const sql = new SQL.Database();
-sql.run(migration);
+sql.run(tables + workouts);
 
 class Statement { // the parts of the D1 API the Worker uses
   constructor(text, args = []) { this.text = text; this.args = args; }

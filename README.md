@@ -9,6 +9,7 @@ Gym management software sold to many gyms. Each gym has its own logo, rules, pla
 | Database | `server/migrations/` | Cloudflare D1 (`gym-app`) |
 | Logos and member photos | | Cloudflare R2 (`gym-app-files`) |
 | Android member app | `member-app/` | Flutter 3.41 |
+| 3D exercises | `workout-3d/` | three.js, built into the panel and the app |
 
 Three kinds of sign-in: the **seller** (adds gyms, at `/#platform`), a gym **owner** (the panel), and a **member** (the app).
 
@@ -58,6 +59,8 @@ These are new resources with their own names. Nothing here touches the other pro
 - **UPI** goes straight to the gym's UPI ID with no gateway. The member pays, then enters the UTR. The owner checks the bank and taps Confirm. That numbers the receipt, extends the plan if it was a renewal, and sends the receipt to the app.
 - **Reminders** are made at 9 am India time: 7, 3, 1 and 0 days before a plan ends, then every 3 days while it is lapsed (for 30 days) or a fee is unpaid. The app checks for new ones about once an hour in the background.
 - **WhatsApp** is suggested on the Today screen once app reminders have run for 3 days (each gym can change this) and the member still has not paid. The owner sends it with one tap, at most once a week per member.
+- **Workouts** belong to a gym. The owner builds one from days, exercises, sets and reps, then gives it to members. A member ticks off sets on their own phone; nothing is sent back to the gym yet.
+- **3D exercises** are drawn live, so they need no video files and work offline in the app. To add or change one, edit `workout-3d/src/exercises.js`, then run `npm install`, `npm test` and `npm run build -- pictures` in `workout-3d/` (pictures need Playwright). The app shows a still picture on phones that cannot run 3D.
 - **Check-in** is a printed QR at the door, once a day per member. Each gym chooses whether a member with no running plan can still check in.
 
 ## Security
@@ -77,10 +80,11 @@ These are new resources with their own names. Nothing here touches the other pro
 
 ## Features
 
-Done: 1 fees, expiry alerts and reminders, 2 UPI payment and receipts, 3 QR check-in, 4 enquiries.
-Next: 5 workout and diet plans, 6 progress tracking, 7 membership freeze, 8 referral reward, 9 staff.
+Done: 1 fees, expiry alerts and reminders, 2 UPI payment and receipts, 3 QR check-in, 4 enquiries, workout half of 5 (12 exercises).
+Next: diet plans from 5, 6 progress tracking, 7 membership freeze, 8 referral reward, 9 staff.
 
 ## Tests
 
     cd server; npm run typecheck; npm test
+    cd workout-3d; npm test
     cd member-app; flutter analyze; flutter test

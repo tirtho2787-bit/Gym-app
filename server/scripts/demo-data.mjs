@@ -18,6 +18,17 @@ const GYMS = [
     enquiries: [['Nikhil Jain', 0, 299, 'Coming on Saturday', 1]] },
 ];
 
+const exercises = (list) => list.map(([ex, sets, reps]) => (ex.includes(' ') ? { name: ex, sets, reps } : { ex, sets, reps }));
+const WORKOUTS = [
+  { name: 'Beginner, full body', days: [
+    { name: 'Day A', items: exercises([['Treadmill walk', 1, '10 min'], ['squat', 3, '10'], ['pushup', 3, '8-12'], ['row', 3, '10'], ['crunch', 3, '15']]) },
+    { name: 'Day B', items: exercises([['Treadmill walk', 1, '10 min'], ['lunge', 3, '10'], ['press', 3, '8'], ['curl', 3, '12'], ['crunch', 3, '15']]) }] },
+  { name: 'Push, pull, legs', days: [
+    { name: 'Push', items: exercises([['bench', 4, '8'], ['press', 3, '8-10'], ['raise', 3, '12'], ['triceps', 3, '12']]) },
+    { name: 'Pull', items: exercises([['deadlift', 3, '5'], ['pullup', 3, '6-8'], ['row', 3, '10'], ['curl', 3, '12']]) },
+    { name: 'Legs', items: exercises([['squat', 4, '8'], ['lunge', 3, '10'], ['crunch', 3, '15']]) }] },
+];
+
 /** Returns the made-up members of the first gym, with their PINs, and each gym's owner sign-in. */
 export async function fillDemo(call, { platformPassword, picture = async () => null, daysAgo } = {}) {
   const owners = [], made = [];
@@ -32,12 +43,15 @@ export async function fillDemo(call, { platformPassword, picture = async () => n
     const saved = await call('/admin/plans', undefined, 'GET');
     for (const [name] of gym.plans) ids.push(saved.find((p) => p.name === name).id);
     await call('/admin/settings', { name: gym.name, rules: gym.rules, upi_id: gym.upi, upi_name: gym.name, whatsapp_after_days: 3, block_expired: !!gym.block }, 'PATCH');
+    const workouts = [];
+    for (const w of WORKOUTS) workouts.push((await call('/admin/workouts', w)).id);
     const logo = await picture(gym.logo);
     if (logo) await call('/admin/settings/logo', logo, 'PUT', { 'Content-Type': 'image/png' });
     for (const [i, [name, plan, start, paid]] of gym.people.entries()) {
       const phone = '90000000' + String(g * 20 + i + 10);
       const data = await call('/admin/members', { name, phone, plan_id: ids[plan], start_date: day(start), paid, method: i % 2 ? 'upi' : 'cash' });
       if (g === 0) made.push({ name, phone, ...data });
+      if (i % 3) await call(`/admin/members/${data.id}/workout`, { workout_id: workouts[i % 2] }, 'PUT');
       if (i % 2 === 0) await call(`/admin/members/${data.id}/checkin`, {});
     }
     for (const [i, [name, plan, quoted, notes, f]] of gym.enquiries.entries())

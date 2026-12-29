@@ -114,6 +114,7 @@ class Api {
     final p = await SharedPreferences.getInstance();
     await _vault.delete(key: 'token');
     await p.remove('seen');
+    await p.remove('sets');
   }
 
   Future<Map<String, dynamic>> me() => _send('GET', '/me');

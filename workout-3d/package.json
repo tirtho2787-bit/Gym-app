@@ -1,0 +1,15 @@
+{
+  "name": "workout-3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "body": "python3 bake-body.py",
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}

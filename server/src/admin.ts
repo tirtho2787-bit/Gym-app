@@ -4,10 +4,12 @@ import { logoUrl, savePicture, sendPicture } from './files';
 import { confirmPayment, takePayment } from './payments';
 import { runReminders, whatsappQueue } from './reminders';
 import { addDays, body, day, dayIST, fail, idParam, int, method, nowISO, phone, planEnd, present, text, waLink, type Env, type Gym, type Summary, type Unit } from './util';
+import { memberWorkout, workouts } from './workouts';
 
 /** The owner's panel. Every query is limited to c.get('gym'), which comes from the sign-in. */
 export const admin = new Hono<Env>();
 admin.use('*', need('admin'));
+admin.route('/', workouts);
 
 const shown = (g: Gym) => ({
   name: g.name, logo: logoUrl(g.logo_key), rules: g.rules, upi_id: g.upi_id, upi_name: g.upi_name, whatsapp_after_days: g.whatsapp_after_days,
@@ -94,13 +96,14 @@ admin.get('/members/:id', async (c) => {
   const db = c.env.DB;
   const id = idParam(c.req.param('id'));
   const m = await summary(db, c.get('gym'), id); // first, so another gym's member stops here
-  const [subs, pays, visits, notes] = await Promise.all([
+  const [subs, pays, visits, notes, workout] = await Promise.all([
     db.prepare('SELECT * FROM subscriptions WHERE member_id = ? ORDER BY end_date DESC, id DESC').bind(id).all(),
     db.prepare('SELECT * FROM payments WHERE member_id = ? ORDER BY id DESC LIMIT 50').bind(id).all(),
     db.prepare('SELECT day, at, method FROM checkins WHERE member_id = ? ORDER BY day DESC LIMIT 60').bind(id).all(),
     db.prepare('SELECT title, day FROM notifications WHERE member_id = ? ORDER BY id DESC LIMIT 10').bind(id).all(),
+    memberWorkout(db, id),
   ]);
-  return c.json({ ...present(m, dayIST()), subscriptions: subs.results, payments: pays.results, checkins: visits.results, reminders: notes.results });
+  return c.json({ ...present(m, dayIST()), workout, subscriptions: subs.results, payments: pays.results, checkins: visits.results, reminders: notes.results });
 });
 
 admin.patch('/members/:id', async (c) => {

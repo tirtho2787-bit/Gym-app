@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { checkSecret, hashSecret, need } from './auth';
 import { logoUrl } from './files';
 import { body, dayIST, fail, int, nowISO, present, text, type Env, type Summary } from './util';
+import { memberWorkout } from './workouts';
 
 /** Everything here is scoped to the signed-in member. The member and gym only ever come from the session. */
 export const me = new Hono<Env>();
@@ -13,16 +14,17 @@ me.get('/', async (c) => {
   const db = c.env.DB;
   const id = c.get('memberId');
   const gym = c.get('gym');
-  const [m, pays, visits, notes, plans] = await Promise.all([
+  const [m, pays, visits, notes, plans, workout] = await Promise.all([
     mine(db, id),
     db.prepare('SELECT id, purpose, amount, method, status, utr, receipt_no, receipt_token, paid_on FROM payments WHERE member_id = ? ORDER BY id DESC LIMIT 30').bind(id).all(),
     db.prepare('SELECT day, at FROM checkins WHERE member_id = ? ORDER BY day DESC LIMIT 60').bind(id).all(),
     db.prepare('SELECT id, kind, title, body, day FROM notifications WHERE member_id = ? ORDER BY id DESC LIMIT 30').bind(id).all(),
     db.prepare("SELECT id, name, length, unit, price FROM plans WHERE gym_id = ? AND active = 1 ORDER BY length * CASE unit WHEN 'month' THEN 30 ELSE 1 END, price").bind(gym.id).all(),
+    memberWorkout(db, id),
   ]);
   const { notes: _private, active: _a, balance: _b, sub_id: _s, gym_id: _g, photo_key: _p, ...profile } = present(m, dayIST());
   return c.json({
-    ...profile, today: dayIST(), payments: pays.results, checkins: visits.results, notifications: notes.results, plans: plans.results,
+    ...profile, today: dayIST(), workout, payments: pays.results, checkins: visits.results, notifications: notes.results, plans: plans.results,
     gym: { name: gym.name, logo: logoUrl(gym.logo_key), rules: gym.rules, upi_id: gym.upi_id, upi_name: gym.upi_name || gym.name },
   });
 });

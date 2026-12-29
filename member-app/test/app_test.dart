@@ -8,13 +8,14 @@ import 'package:gym_member/main.dart';
 import 'package:gym_member/pay.dart';
 import 'package:gym_member/scan.dart';
 import 'package:gym_member/ui.dart';
+import 'package:gym_member/workout.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Map<String, dynamic> me({int due = 1200, int pending = 0, String upi = 'demo@upi'}) => {
+Map<String, dynamic> me({int due = 1200, int pending = 0, String upi = 'demo@upi', Map<String, dynamic>? workout}) => {
       'id': 2, 'name': 'Priya Sen', 'phone': '9000000011', 'joined_on': '2026-11-18', 'plan_name': 'Quarterly', 'start_date': '2026-11-18', 'end_date': '2027-02-17', 'status': 'active', 'days_left': 51,
-      'due': due, 'pending': pending, 'today': '2026-12-28',
+      'workout': workout, 'due': due, 'pending': pending, 'today': '2026-12-28',
       'payments': [{'id': 1, 'amount': 1500, 'status': 'confirmed', 'paid_on': '2026-12-28', 'receipt_token': 'abc', 'receipt_no': 2}],
       'checkins': [{'day': '2026-12-27', 'at': ''}, {'day': '2026-11-30', 'at': ''}],
       'notifications': [{'id': 7, 'kind': 'receipt', 'title': '₹1,500 received', 'body': 'Receipt R-0002 is in the app.', 'day': '2026-12-28'}],
@@ -102,6 +103,65 @@ void main() {
     await t.pumpAndSettle();
     await t.scrollUntilVisible(find.text('Re-rack your weights.'), 200, scrollable: find.byType(Scrollable).hitTestable().first);
     expect(find.text('Carry a towel.'), findsOneWidget);
+  });
+
+  const plan = {
+    'id': 3, 'name': 'Strength',
+    'days': [
+      {'name': 'Push', 'items': [{'ex': 'bench', 'name': 'Bench press', 'sets': 2, 'reps': '8'}, {'name': 'Cycling', 'sets': 1, 'reps': '10 min'}, {'ex': 'newer', 'name': 'Hip thrust', 'sets': 3, 'reps': '12'}]},
+      {'name': 'Legs', 'items': [{'ex': 'squat', 'name': 'Barbell squat', 'sets': 4, 'reps': '5'}]},
+    ],
+  };
+  Future<void> openWorkout(WidgetTester t) async {
+    await t.runAsync(loadExercises);
+    await t.tap(find.text('Workout'));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('sets are ticked off, and an exercise this app does not know still works', (t) async {
+    await open(t, me(workout: plan));
+    await openWorkout(t);
+    expect(find.text('2 × 8'), findsOneWidget);
+    await t.tap(find.text('Bench press').first);
+    await t.pumpAndSettle();
+    expect(find.text('Touch the bar lightly to your chest.'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('set2')));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(CupertinoNavigationBarBackButton));
+    await t.pumpAndSettle();
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('2 of 6 sets done today.'), findsOneWidget);
+    await t.tap(find.text('Hip thrust'));
+    await t.pumpAndSettle();
+    expect(find.text('3 sets of 12'), findsOneWidget);
+    await t.tap(find.byType(CupertinoNavigationBarBackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Legs'));
+    await t.pumpAndSettle();
+    expect(find.text('4 × 5'), findsOneWidget);
+  });
+
+  testWidgets('without a workout the member can still look through the exercises', (t) async {
+    await open(t, me());
+    await openWorkout(t);
+    expect(find.textContaining('has not given you a workout'), findsOneWidget);
+    await t.tap(find.text('Deadlift'));
+    await t.pumpAndSettle();
+    expect(find.text('Keep your back flat all the way.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('set1')), findsNothing);
+  });
+
+  test('ticks last for the day, then the next workout day comes up', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Ticks(plan, '2026-12-28').set(0, 2);
+    final same = Ticks(plan, '2026-12-28'), next = Ticks(plan, '2026-12-29'), other = Ticks({...plan, 'id': 9}, '2026-12-28');
+    for (final x in [same, next, other]) { await x.load(); }
+    expect([same.day, same.of(0)], [0, 2]);
+    expect([next.day, next.of(0)], [1, 0]);
+    expect([other.day, other.of(0)], [0, 0]);
+    final edited = Ticks({...plan, 'days': (plan['days']! as List).take(1).toList()}, '2026-12-28');
+    await edited.load();
+    expect([edited.day, edited.of(0)], [0, 0]);
   });
 
   testWidgets('a PIN is never sent to an unencrypted internet address', (t) async {
