@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { POS, TRI } from './body.js';
-import { rep } from './exercises.js';
+import { moment, wrongPose } from './exercises.js';
 import { BONES, V, solve, weights } from './rig.js';
 
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
@@ -13,6 +13,7 @@ const MUSCLES = {
   'Lower back': [[[.035, 1.10, -.09], [.06, .13, .05]]], Lats: [[[.125, 1.27, -.085], [.075, .14, .08]]], 'Upper back': [[[.06, 1.40, -.11], [.12, .10, .06]]],
   Chest: [[[.08, 1.35, .10], [.095, .07, .06]]], Abs: [[[.0, 1.13, .095], [.075, .16, .05]]],
   'Front shoulders': [[[.205, 1.43, .045], [.06, .065, .05]]], 'Side shoulders': [[[.24, 1.44, -.01], [.055, .07, .06]]],
+  Knees: [[[.1, .5, .03], [.075, .09, .075]]], Neck: [[[0, 1.525, -.03], [.075, .075, .08]]], Elbows: [[arm(.29, 0), [.075, .075, .07]]],
   Biceps: [[arm(.155, .035), [.075, .075, .04]]], Triceps: [[arm(.15, -.055), [.08, .08, .042]]],
 };
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -72,7 +73,7 @@ function makeGear() {
   return { barbell, bench, rack, dumbbells: [dumbbell(), dumbbell()] };
 }
 
-export function createStage(canvas, { still = false, top = 0, bottom = 0 } = {}) {
+export function createStage(canvas, { still = false, top = 0, bottom = 0, onChange = () => {} } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, .1, 30);
@@ -86,14 +87,19 @@ export function createStage(canvas, { still = false, top = 0, bottom = 0 } = {})
   scene.add(body.mesh, gear.barbell, gear.bench, gear.rack, ...gear.dumbbells);
   const orbit = new OrbitControls(camera, canvas); orbit.enablePan = false; orbit.enableZoom = false; orbit.enableDamping = true; orbit.minPolarAngle = .5; orbit.maxPolarAngle = 1.62;
 
-  let ex, time = 0, playing = !still, speed = 1, last = 0, dirty = true, visible = true;
+  let ex, time = 0, bad = null, last = 0, dirty = true, visible = true;
   orbit.addEventListener('change', () => { dirty = true; });
-  function pose(k) {
-    const { bones, info } = solve(ex.pose(k));
+  function pose(k, w = 0) {
+    const { bones, info } = solve(wrongPose(ex, k, w));
     body.bones.forEach((b, i) => { b.position.copy(bones[BONES[i]].pos); b.quaternion.copy(bones[BONES[i]].rot); });
     if (ex.gear === 'barbell') gear.barbell.position.copy(info.grip.L).add(info.grip.R).multiplyScalar(.5);
     if (ex.gear === 'dumbbells') ['L', 'R'].forEach((s, i) => { gear.dumbbells[i].position.copy(info.grip[s]); gear.dumbbells[i].quaternion.setFromUnitVectors(V(0, 1, 0), info.axis[s]); });
     dirty = true;
+  }
+  /** Red marks the part a mistake hurts, green marks the muscles that good form works. */
+  function mark(wrong) {
+    if (wrong === bad) return;
+    bad = wrong; colors.uHot.value.set(bad ? 0xff2d1c : 0x22b455); body.light(bad ? [ex.wrong.spot].filter(Boolean) : ex.works); onChange(bad); dirty = true;
   }
   function frameCamera() {
     const [turn, tilt, size] = ex.view, a = turn * Math.PI / 180, t = tilt * Math.PI / 180, wide = Math.max(1, .86 / camera.aspect), d = (size * wide) / Math.tan(camera.fov * Math.PI / 360) * 1.12;
@@ -110,13 +116,14 @@ export function createStage(canvas, { still = false, top = 0, bottom = 0 } = {})
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     if (!ex || !visible) return;
-    if (playing) { time += dt * speed; pose(rep(ex, time)); }
+    if (!still) { time += dt; const m = moment(ex, time); mark(m.bad); pose(m.k, m.w); }
     orbit.update();
     if (dirty) { renderer.render(scene, camera); dirty = false; }
   });
   return {
-    show(next) { ex = next; time = 0; body.light(ex.works); gear.barbell.visible = ex.gear === 'barbell'; gear.bench.visible = !!ex.bench; gear.rack.visible = ex.gear === 'rack'; gear.dumbbells.forEach((d) => { d.visible = ex.gear === 'dumbbells'; }); pose(0); size(); frameCamera(); },
-    play(on) { playing = on; }, speed(s) { speed = s; }, at(k) { playing = false; pose(k); }, turn: frameCamera,
+    show(next) { ex = next; time = 0; bad = null; mark(!still); gear.barbell.visible = ex.gear === 'barbell'; gear.bench.visible = !!ex.bench; gear.rack.visible = ex.gear === 'rack'; gear.dumbbells.forEach((d) => { d.visible = ex.gear === 'dumbbells'; }); pose(0); size(); frameCamera(); },
+    /** For still pictures: any point of the rep, with or without the mistake. */
+    at(k, w = 0) { mark(w > 0); pose(k, w); },
     look(turnDeg) { ex = { ...ex, view: [turnDeg, ex.view[1], ex.view[2]] }; frameCamera(); },
     draw() { renderer.render(scene, camera); },
     stop() { renderer.setAnimationLoop(null); watch.forEach((o) => o.disconnect()); orbit.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
